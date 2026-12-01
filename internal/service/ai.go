@@ -52,7 +52,6 @@ type ImageRequest struct {
 	BaseURL        string
 	Stream         bool
 	Ratio          string
-	Background     string
 	HistoryID      *int64
 	TurnID         *int64
 	Images         [][]byte
@@ -298,7 +297,7 @@ func (s *AIService) generateImage(ctx context.Context, request ImageRequest, cal
 			content = append(content, map[string]any{"type": "image", "data": image, "name": imageValue(request.ImageNames, imageIndex, "image.png"), "mime": imageValue(request.ImageMIMEs, imageIndex, "image/png")})
 		}
 		message := map[string]any{"role": "user", "content": content}
-		if settings := imageGenerationSettings(request.Size, request.Ratio, request.Background); settings != nil {
+		if settings := imageGenerationSettings(request.Size, request.Ratio); settings != nil {
 			message["image_generation_settings"] = settings
 		}
 		policyText := strings.Builder{}
@@ -542,26 +541,20 @@ func aspectRatioFromSize(size string) string {
 
 // imageGenerationSettings 组装下发给网页端的 image_generation_settings。
 //
-// 显式 proportional 提示优先于像素尺寸：调用方只给比例时也必须下发，否则上游
-// 自由选择画幅（实测请求 1:1 却回 1672x941）。两者都没有且非透明底时返回 nil，
-// 让上游保持默认行为，不下发空设置。
-func imageGenerationSettings(size string, ratio string, background string) map[string]any {
+// 显式比例优先于像素尺寸：调用方只给比例时也必须下发，否则上游自由选择画幅
+// （实测请求 1:1 却回 1672x941）。两者都没有时返回 nil，保持上游默认行为。
+//
+// 透明底不在此处：实测提示词不描述背景时，任何 background 字段都不会产生 alpha
+// 通道（带与不带结果逐字节同类），是否透明由提示词决定。所以这里不猜上游字段。
+func imageGenerationSettings(size string, ratio string) map[string]any {
 	aspect := aspectRatioFromLabel(ratio)
 	if aspect == "" {
 		aspect = aspectRatioFromSize(size)
 	}
-	transparent := strings.EqualFold(strings.TrimSpace(background), "transparent")
-	if aspect == "" && !transparent {
+	if aspect == "" {
 		return nil
 	}
-	settings := map[string]any{"image_count": 1}
-	if aspect != "" {
-		settings["aspect_ratio"] = aspect
-	}
-	if transparent {
-		settings["transparent_background"] = true
-	}
-	return settings
+	return map[string]any{"aspect_ratio": aspect, "image_count": 1}
 }
 func defaultString(value string, fallback string) string {
 	if value == "" {

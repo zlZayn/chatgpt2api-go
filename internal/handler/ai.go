@@ -547,7 +547,6 @@ func parseImageRequest(c *gin.Context) (service.ImageRequest, error) {
 			return result, errors.New("stream must be a boolean")
 		}
 		result.Ratio = firstNonEmpty(c.PostForm("ratio"), c.PostForm("aspect_ratio"))
-		result.Background = c.PostForm("background")
 		if value := c.PostForm("history_id"); value != "" {
 			id, err := strconv.ParseInt(value, 10, 64)
 			if err != nil {
@@ -642,9 +641,6 @@ func parseImageRequest(c *gin.Context) (service.ImageRequest, error) {
 		result.Size = value
 	}
 	result.Ratio = firstString(body, "ratio", "aspect_ratio")
-	if value, ok := body["background"].(string); ok {
-		result.Background = value
-	}
 	if value, ok := body["quality"].(string); ok && value != "" {
 		result.Quality = value
 	}

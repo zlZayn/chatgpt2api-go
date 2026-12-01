@@ -1866,7 +1866,7 @@ const docs = [
   },
   {
     title: "图片生成", method: "POST", path: "/v1/images/generations",
-    input: [["prompt", "string", "图片生成提示词。"], ["model", "string", "可选，默认为生图模型。"], ["n", "number", "可选，生成数量，当前限制 1-4。"], ["aspect_ratio", "string", "可选，画幅比例，如 1:1、16:9、9:16，也可用别名 ratio。未列入的档位就近匹配。"], ["size", "string", "可选，精确像素；服务端只取它的比例，不保证精确像素。"], ["background", "string", "可选，auto、opaque、transparent；transparent 请求透明底。"], ["quality", "string", "可选，默认 auto。"], ["response_format", "string", "可选，默认 b64_json。"]],
+    input: [["prompt", "string", "图片生成提示词。透明底请在提示词里写明「背景完全透明」，没有对应参数。"], ["model", "string", "可选，默认为生图模型。"], ["n", "number", "可选，生成数量，当前限制 1-4。"], ["aspect_ratio", "string", "可选，画幅比例，如 1:1、16:9、9:16，也可用别名 ratio。未列入的档位就近匹配。"], ["size", "string", "可选，精确像素；服务端只取它的比例，不保证精确像素。"], ["quality", "string", "可选，默认 auto。"], ["response_format", "string", "可选，默认 b64_json。"]],
     output: [["data", "array", "图片结果列表。"], ["data[].b64_json", "string", "base64 图片内容。"], ["data[].url", "string", "部分配置下返回图片 URL。"]],
     example: (base, key) => `curl ${base}/v1/images/generations \\
   -H "Content-Type: application/json" \\
@@ -1875,7 +1875,7 @@ const docs = [
   },
   {
     title: "图片编辑", method: "POST", path: "/v1/images/edits",
-    input: [["image", "file | file[] | URL", "参考图，支持 multipart 上传，也支持 JSON 图片链接。"], ["prompt", "string", "编辑提示词。"], ["model", "string", "可选，默认为生图模型。"], ["n", "number", "可选，生成数量，当前限制 1-4。"], ["aspect_ratio", "string", "可选，画幅比例，如 1:1、16:9、9:16，也可用别名 ratio。"], ["size", "string", "可选，精确像素；服务端只取它的比例。"], ["background", "string", "可选，auto、opaque、transparent。"], ["quality", "string", "可选，默认 auto。"]],
+    input: [["image", "file | file[] | URL", "参考图，支持 multipart 上传，也支持 JSON 图片链接。"], ["prompt", "string", "编辑提示词。透明底请在提示词里写明，没有对应参数。"], ["model", "string", "可选，默认为生图模型。"], ["n", "number", "可选，生成数量，当前限制 1-4。"], ["aspect_ratio", "string", "可选，画幅比例，如 1:1、16:9、9:16，也可用别名 ratio。"], ["size", "string", "可选，精确像素；服务端只取它的比例。"], ["quality", "string", "可选，默认 auto。"]],
     output: [["data", "array", "编辑后的图片结果列表。"], ["data[].b64_json", "string", "base64 图片内容。"], ["data[].url", "string", "部分配置下返回图片 URL。"]],
     example: (base, key) => `curl ${base}/v1/images/edits \\
   -H "Authorization: Bearer ${key}" \\
