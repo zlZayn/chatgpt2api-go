@@ -190,7 +190,9 @@ curl http://localhost:8000/v1/images/generations \
 | `model`           | 图片模型，当前可用值以 `/v1/models` 返回结果为准，推荐使用 `gpt-image-2.6` |
 | `prompt`          | 图片生成提示词                                            |
 | `n`               | 生成数量，当前后端限制为 `1-4`                                 |
-| `size`            | 可选，如 `1024x1024`、`1536x1024`；会换算成上游的 `aspect_ratio` |
+| `aspect_ratio`    | 可选，画幅比例，如 `1:1`、`16:9`、`9:16`；也可写成 `ratio`。未列入的档位（如 `3:2`）就近匹配 |
+| `size`            | 可选，如 `1024x1024`、`1536x1024`；服务端只取它的比例换算成上游 `aspect_ratio`，不保证精确像素 |
+| `background`      | 可选，`auto` / `opaque` / `transparent`；`transparent` 会向上游请求透明底，出图是否真带 alpha 由上游决定 |
 | `quality`         | 可选，`auto` / `low` / `medium` / `high` 等，作为质量提示传给模型       |
 | `response_format` | 当前请求模型中包含该字段，默认值为 `b64_json`                       |
 
@@ -240,6 +242,8 @@ curl http://localhost:8000/v1/images/edits \
 | `image`     | 需要编辑的图片文件，使用 multipart/form-data 上传           |
 | `images`    | JSON 图片引用数组，支持 `{"image_url": "https://..."}` |
 | `image_url` | 表单模式下也可直接传图片链接，支持重复字段传多张图                     |
+| `aspect_ratio` | 可选，画幅比例，如 `1:1`、`16:9`；也可写成 `ratio`          |
+| `background` | 可选，`transparent` 请求透明底                          |
 
 <br>
 </details>
@@ -397,4 +401,3 @@ curl http://localhost:8000/v1/audio/transcriptions \
 ## Star History
 
 [![Star History Chart](https://api.star-history.com/chart?repos=basketikun/chatgpt2api&type=date&legend=top-left)](https://www.star-history.com/?repos=basketikun%2Fchatgpt2api&type=date&legend=top-left)
-

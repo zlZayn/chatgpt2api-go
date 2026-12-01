@@ -51,6 +51,8 @@ type ImageRequest struct {
 	ResponseFormat string
 	BaseURL        string
 	Stream         bool
+	Ratio          string
+	Background     string
 	HistoryID      *int64
 	TurnID         *int64
 	Images         [][]byte
@@ -296,7 +298,7 @@ func (s *AIService) generateImage(ctx context.Context, request ImageRequest, cal
 			content = append(content, map[string]any{"type": "image", "data": image, "name": imageValue(request.ImageNames, imageIndex, "image.png"), "mime": imageValue(request.ImageMIMEs, imageIndex, "image/png")})
 		}
 		message := map[string]any{"role": "user", "content": content}
-		if settings := imageGenerationSettings(request.Size); settings != nil {
+		if settings := imageGenerationSettings(request.Size, request.Ratio, request.Background); settings != nil {
 			message["image_generation_settings"] = settings
 		}
 		policyText := strings.Builder{}
@@ -482,30 +484,84 @@ func imagePrompt(prompt string, size string, quality string) string {
 	return prompt + "\n\n" + strings.Join(hints, "")
 }
 
-// imageGenerationSettings 把尺寸换算成网页端支持的宽高比枚举。
-func imageGenerationSettings(size string) map[string]any {
-	parts := strings.Split(strings.ToLower(strings.TrimSpace(size)), "x")
-	if len(parts) != 2 {
-		return nil
+// aspectRatioOptions 是网页端 image_generation_settings 接受的宽高比枚举。
+// 匹配靠对数距离而非字符串相等，所以 3:2、2:3 这类未列入的输入会就近落到相邻档。
+var aspectRatioOptions = []struct {
+	label string
+	value float64
+}{
+	{"1:1", 1},
+	{"4:3", 4.0 / 3},
+	{"3:4", 3.0 / 4},
+	{"16:9", 16.0 / 9},
+	{"9:16", 9.0 / 16},
+}
+
+// nearestAspectRatio 取对数距离最近的枚举比例；同一个函数既做精确匹配也做就近匹配。
+func nearestAspectRatio(target float64) string {
+	if target <= 0 || math.IsNaN(target) || math.IsInf(target, 0) {
+		return ""
 	}
-	width, widthErr := strconv.Atoi(strings.TrimSpace(parts[0]))
-	height, heightErr := strconv.Atoi(strings.TrimSpace(parts[1]))
-	if widthErr != nil || heightErr != nil || width <= 0 || height <= 0 {
-		return nil
-	}
-	ratio := float64(width) / float64(height)
-	options := []struct {
-		label string
-		value float64
-	}{{"1:1", 1}, {"4:3", 4.0 / 3}, {"3:4", 3.0 / 4}, {"16:9", 16.0 / 9}, {"9:16", 9.0 / 16}}
 	best, bestDiff := "", math.MaxFloat64
-	for _, option := range options {
-		diff := math.Abs(math.Log(ratio / option.value))
-		if diff < bestDiff {
+	for _, option := range aspectRatioOptions {
+		if diff := math.Abs(math.Log(target / option.value)); diff < bestDiff {
 			best, bestDiff = option.label, diff
 		}
 	}
-	return map[string]any{"aspect_ratio": best, "image_count": 1}
+	return best
+}
+
+// aspectRatioFromLabel 把 "16:9" / "16x9" / "16 / 9" 这类写法换成枚举值。
+func aspectRatioFromLabel(value string) string {
+	cleaned := strings.NewReplacer(" ", "", "x", ":", "X", ":", "/", ":").Replace(strings.TrimSpace(value))
+	parts := strings.Split(cleaned, ":")
+	if len(parts) != 2 {
+		return ""
+	}
+	width, widthErr := strconv.ParseFloat(parts[0], 64)
+	height, heightErr := strconv.ParseFloat(parts[1], 64)
+	if widthErr != nil || heightErr != nil {
+		return ""
+	}
+	return nearestAspectRatio(width / height)
+}
+
+// aspectRatioFromSize 从 "1024x1024" 这类像素尺寸推出比例。
+func aspectRatioFromSize(size string) string {
+	parts := strings.Split(strings.ToLower(strings.TrimSpace(size)), "x")
+	if len(parts) != 2 {
+		return ""
+	}
+	width, widthErr := strconv.Atoi(strings.TrimSpace(parts[0]))
+	height, heightErr := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if widthErr != nil || heightErr != nil {
+		return ""
+	}
+	return nearestAspectRatio(float64(width) / float64(height))
+}
+
+// imageGenerationSettings 组装下发给网页端的 image_generation_settings。
+//
+// 显式 proportional 提示优先于像素尺寸：调用方只给比例时也必须下发，否则上游
+// 自由选择画幅（实测请求 1:1 却回 1672x941）。两者都没有且非透明底时返回 nil，
+// 让上游保持默认行为，不下发空设置。
+func imageGenerationSettings(size string, ratio string, background string) map[string]any {
+	aspect := aspectRatioFromLabel(ratio)
+	if aspect == "" {
+		aspect = aspectRatioFromSize(size)
+	}
+	transparent := strings.EqualFold(strings.TrimSpace(background), "transparent")
+	if aspect == "" && !transparent {
+		return nil
+	}
+	settings := map[string]any{"image_count": 1}
+	if aspect != "" {
+		settings["aspect_ratio"] = aspect
+	}
+	if transparent {
+		settings["transparent_background"] = true
+	}
+	return settings
 }
 func defaultString(value string, fallback string) string {
 	if value == "" {

@@ -510,6 +510,26 @@ func (h *AIHandler) images(c *gin.Context) {
 	c.JSON(http.StatusOK, response)
 }
 
+// firstString 取第一个非空的字符串字段，用于同一语义的多个历史字段名。
+func firstString(body map[string]any, keys ...string) string {
+	for _, key := range keys {
+		if value, ok := body[key].(string); ok && strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
+}
+
+// firstNonEmpty 取第一个非空的文本值。
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if trimmed := strings.TrimSpace(value); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}
+
 func parseImageRequest(c *gin.Context) (service.ImageRequest, error) {
 	result := service.ImageRequest{Count: 1, Quality: "auto", ResponseFormat: "b64_json", BaseURL: requestBaseURL(c)}
 	if strings.HasPrefix(c.GetHeader("Content-Type"), "multipart/form-data") {
@@ -526,6 +546,8 @@ func parseImageRequest(c *gin.Context) (service.ImageRequest, error) {
 		if err != nil {
 			return result, errors.New("stream must be a boolean")
 		}
+		result.Ratio = firstNonEmpty(c.PostForm("ratio"), c.PostForm("aspect_ratio"))
+		result.Background = c.PostForm("background")
 		if value := c.PostForm("history_id"); value != "" {
 			id, err := strconv.ParseInt(value, 10, 64)
 			if err != nil {
@@ -618,6 +640,10 @@ func parseImageRequest(c *gin.Context) (service.ImageRequest, error) {
 	}
 	if value, ok := body["size"].(string); ok {
 		result.Size = value
+	}
+	result.Ratio = firstString(body, "ratio", "aspect_ratio")
+	if value, ok := body["background"].(string); ok {
+		result.Background = value
 	}
 	if value, ok := body["quality"].(string); ok && value != "" {
 		result.Quality = value
