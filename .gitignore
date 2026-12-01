@@ -26,3 +26,9 @@ debug
 .claude
 artifacts
 .DS_Store
+
+# 本地运行产物与卡密
+chatgpt2api.exe
+FF261130601575.txt
+
+*.tokens.json
