@@ -7,9 +7,9 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"errors"
-	"io"
 	"image"
 	"image/png"
+	"io"
 	"mime"
 	"os"
 	"path/filepath"
@@ -43,7 +43,11 @@ func NewImageService(repo *repository.Repository, config *config.Config) *ImageS
 	return &ImageService{repo: repo, config: config, root: filepath.Join("data", "images")}
 }
 
-func (s *ImageService) Save(ctx context.Context, data []byte, baseURL string) (StoredImage, error) {
+func (s *ImageService) Save(ctx context.Context, data []byte, baseURL string, prompts ...string) (StoredImage, error) {
+	prompt := ""
+	if len(prompts) > 0 {
+		prompt = strings.TrimSpace(prompts[0])
+	}
 	digest := md5.Sum(data)
 	now := time.Now()
 	rel := filepath.ToSlash(filepath.Join(now.Format("2006"), now.Format("01"), now.Format("02"), strconvTime(now)+"_"+hex.EncodeToString(digest[:])+".png"))
@@ -80,7 +84,7 @@ func (s *ImageService) Save(ctx context.Context, data []byte, baseURL string) (S
 	if local && webdav {
 		storage = "both"
 	}
-	item := repository.File{Path: rel, Kind: "image", Name: filepath.Base(rel), Date: now.Format("2006-01-02"), Size: int64(len(data)), ContentType: "image/png", Storage: storage, Local: local, WebDAV: webdav, RemoteURL: remote, Width: width, Height: height, CreatedAt: now.Format("2006-01-02 15:04:05")}
+	item := repository.File{Path: rel, Kind: "image", Name: filepath.Base(rel), Date: now.Format("2006-01-02"), Size: int64(len(data)), ContentType: "image/png", Storage: storage, Local: local, WebDAV: webdav, RemoteURL: remote, Prompt: prompt, Width: width, Height: height, CreatedAt: now.Format("2006-01-02 15:04:05")}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.repo.SaveFile(ctx, item); err != nil {
@@ -213,15 +217,16 @@ func (s *ImageService) List(ctx context.Context, baseURL string, query string, s
 		apiBase = baseURL
 	}
 	public := s.config.Image.Storage.PublicBaseURL
+	needle := strings.ToLower(strings.TrimSpace(query))
 	for _, item := range items {
-		if query != "" && !strings.Contains(item.Name, query) || startDate != "" && item.Date < startDate || endDate != "" && item.Date > endDate {
+		if needle != "" && !strings.Contains(strings.ToLower(item.Name), needle) && !strings.Contains(strings.ToLower(item.Prompt), needle) || startDate != "" && item.Date < startDate || endDate != "" && item.Date > endDate {
 			continue
 		}
 		imageURL := strings.TrimSuffix(apiBase, "/") + "/images/" + item.Path
 		if public != "" {
 			imageURL = strings.TrimSuffix(public, "/") + "/" + item.Path
 		}
-		result = append(result, map[string]any{"rel": item.Path, "path": item.Path, "kind": item.Kind, "name": item.Name, "date": item.Date, "size": item.Size, "content_type": item.ContentType, "storage": item.Storage, "local": item.Local, "webdav": item.WebDAV, "remote_url": item.RemoteURL, "width": item.Width, "height": item.Height, "created_at": item.CreatedAt, "url": imageURL, "thumbnail_url": strings.TrimSuffix(apiBase, "/") + "/image-thumbnails/" + item.Path})
+		result = append(result, map[string]any{"rel": item.Path, "path": item.Path, "kind": item.Kind, "name": item.Name, "date": item.Date, "size": item.Size, "content_type": item.ContentType, "storage": item.Storage, "local": item.Local, "webdav": item.WebDAV, "remote_url": item.RemoteURL, "prompt": item.Prompt, "width": item.Width, "height": item.Height, "created_at": item.CreatedAt, "url": imageURL, "thumbnail_url": strings.TrimSuffix(apiBase, "/") + "/image-thumbnails/" + item.Path})
 	}
 	return result, nil
 }
@@ -339,7 +344,7 @@ func (s *ImageService) Sync(ctx context.Context) (map[string]int, error) {
 		current := item
 		item = localFile(file.rel, file.path, file.info)
 		if exists {
-			item.ID, item.ContentType, item.CreatedAt = current.ID, current.ContentType, current.CreatedAt
+			item.ID, item.ContentType, item.CreatedAt, item.Prompt = current.ID, current.ContentType, current.CreatedAt, current.Prompt
 		}
 		remote := filepath.ToSlash(filepath.Join(s.config.Image.Storage.WebDAVRootPath, file.rel))
 		if err := client.MkdirAll(filepath.Dir(remote), 0755); err != nil {
@@ -463,6 +468,9 @@ func (s *ImageService) Cleanup(ctx context.Context, targetMB int64, dryRun bool)
 	return map[string]any{"removed": removed, "freed_mb": freed / 1024 / 1024, "target_free_mb": targetMB, "current_free_mb": free + freed/1024/1024, "done": free+freed/1024/1024 >= targetMB, "dry_run": dryRun}, nil
 }
 func (s *ImageService) CleanupExpired(ctx context.Context) error {
+	if s.config == nil || s.config.Image.RetentionDays <= 0 {
+		return nil
+	}
 	if err := os.MkdirAll(s.root, 0755); err != nil {
 		return err
 	}
@@ -491,7 +499,41 @@ func (s *ImageService) CleanupExpired(ctx context.Context) error {
 		})
 		s.cleanupEmptyDirs()
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if s.repo == nil {
+		return nil
+	}
+	items, err := s.repo.Files(ctx, "image")
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, item := range items {
+		if !imageCreatedBefore(item, cutoffTime) {
+			continue
+		}
+		if _, err := s.Delete(ctx, item.Path); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func imageCreatedBefore(item repository.File, cutoff time.Time) bool {
+	for _, value := range []struct {
+		text   string
+		layout string
+	}{
+		{item.CreatedAt, "2006-01-02 15:04:05"},
+		{item.Date, "2006-01-02"},
+	} {
+		if createdAt, err := time.ParseInLocation(value.layout, value.text, time.Local); err == nil {
+			return createdAt.Before(cutoff)
+		}
+	}
+	return false
 }
 
 func (s *ImageService) path(rel string) (string, error) {

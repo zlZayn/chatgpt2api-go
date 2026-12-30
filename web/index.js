@@ -4,6 +4,34 @@ import { EventSourceParserStream } from "eventsource-parser/stream";
 
 /* ---------- 请求与登录态 ---------- */
 const SESSION_KEY = "chatgpt2api_session";
+const THEME_KEY = "chatgpt2api_theme";
+const THEME_MODES = ["system", "light", "dark"];
+const THEME_OPTIONS = [
+  { value: "system", label: "跟随系统", icon: "monitor" },
+  { value: "light", label: "浅色", icon: "sun" },
+  { value: "dark", label: "深色", icon: "moon" },
+];
+const colorSchemeQuery = matchMedia("(prefers-color-scheme: dark)");
+
+function readThemeMode() {
+  try {
+    const stored = localStorage.getItem(THEME_KEY);
+    return THEME_MODES.includes(stored) ? stored : "system";
+  } catch {
+    return "system";
+  }
+}
+
+function applyTheme(mode) {
+  const resolved = mode === "system" ? (colorSchemeQuery.matches ? "dark" : "light") : mode;
+  const root = document.documentElement;
+  root.dataset.theme = resolved;
+  root.dataset.themeMode = mode;
+  root.style.colorScheme = resolved;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", resolved === "dark" ? "#161618" : "#ffffff");
+  return resolved;
+}
 
 const session = {
   get: () => JSON.parse(localStorage.getItem(SESSION_KEY)),
@@ -32,7 +60,9 @@ async function send(path, { method = "GET", body, headers = {}, key = session.ge
   }
   if (!response.ok) {
     const payload = await response.json().catch(() => ({}));
-    throw new Error(errorText(payload.detail) || errorText(payload.error) || payload.message || `请求失败（${response.status}）`);
+    const error = new Error(errorText(payload.detail) || errorText(payload.error) || payload.message || `请求失败（${response.status}）`);
+    error.status = response.status;
+    throw error;
   }
   return response;
 }
@@ -83,6 +113,14 @@ const readDataUrl = (file) => new Promise((resolve, reject) => {
   reader.onerror = () => reject(reader.error);
   reader.readAsDataURL(file);
 });
+
+const isUploadUrl = (url) => typeof url === "string" && url.startsWith("/api/uploads/");
+
+async function uploadImage(file) {
+  const form = new FormData();
+  form.append("file", file, file.name || "image.png");
+  return api("/api/uploads", { method: "POST", body: form });
+}
 
 async function urlToFile(url, name) {
   const blob = await (await fetch(url)).blob();
@@ -145,9 +183,11 @@ function confirmDialog({ title, text = "", ok = "确认", danger = true }) {
   return new Promise((resolve) => Object.assign(Alpine.store("confirm"), { open: true, title, text, ok, danger, resolve }));
 }
 
-/** 打开全屏图片查看器，images 为 { src, meta } 数组。 */
+/** 打开全屏图片查看器，images 为 { src, meta, prompt } 数组。 */
 function lightbox(images, index) {
-  Object.assign(Alpine.store("lightbox"), { images, index, zoom: false, open: true });
+  const store = Alpine.store("lightbox");
+  clearTimeout(store._copyTimer);
+  Object.assign(store, { images, index, zoom: false, copied: false, open: true });
 }
 
 /** 复制文本，并让触发元素短暂高亮作为反馈。 */
@@ -172,11 +212,222 @@ customElements.define("ui-icon", class extends HTMLElement {
   }
 });
 
-/** 把浮层定位到触发按钮下方，空间不足时改为上方。 */
-function anchor(button, panel, height) {
+/** 把浮层定位到触发按钮下方，空间不足时改为上方；支持右对齐以避免超出视口边界。 */
+function anchor(button, panel, height, { align = "left", minWidth = true } = {}) {
   const rect = button.getBoundingClientRect();
-  const above = rect.bottom + height > innerHeight && rect.top > height;
-  Object.assign(panel.style, { minWidth: `${rect.width}px`, left: `${Math.min(rect.left, innerWidth - panel.offsetWidth - 8)}px`, top: above ? "auto" : `${rect.bottom + 4}px`, bottom: above ? `${innerHeight - rect.top + 4}px` : "auto" });
+  const panelHeight = panel.offsetHeight ? Math.min(height, panel.offsetHeight) : height;
+  const spaceBelow = innerHeight - rect.bottom - 8;
+  const spaceAbove = rect.top - 8;
+  const above = spaceBelow < panelHeight && spaceAbove > spaceBelow;
+  const width = minWidth ? Math.max(panel.offsetWidth, rect.width) : panel.offsetWidth;
+  const rawLeft = align === "right" ? rect.right - width : rect.left;
+  Object.assign(panel.style, {
+    minWidth: minWidth ? `${rect.width}px` : "",
+    left: `${Math.max(8, Math.min(rawLeft, innerWidth - width - 8))}px`,
+    top: above ? "auto" : `${Math.max(8, rect.bottom + 4)}px`,
+    bottom: above ? `${Math.max(8, innerHeight - rect.top + 4)}px` : "auto",
+  });
+}
+
+/* ---------- Popover 兼容层（Safari < 17 降级） ---------- */
+const supportsPopover = typeof HTMLElement.prototype.showPopover === "function";
+const popoverMeta = new WeakMap();
+const openPopovers = [];
+
+function isPopoverOpen(el) {
+  if (!el) return false;
+  return supportsPopover ? el.matches(":popover-open") : el.hasAttribute("data-popover-open");
+}
+
+function getPopoverType(el) {
+  const attr = el?.getAttribute("popover");
+  if (attr === null || attr === undefined) return null;
+  return attr.toLowerCase() === "manual" ? "manual" : "auto";
+}
+
+function dispatchPopoverEvent(el, type, oldState, newState) {
+  const event = new Event(type, { cancelable: type === "beforetoggle" });
+  event.oldState = oldState;
+  event.newState = newState;
+  return el.dispatchEvent(event);
+}
+
+function hideFallbackPopover(el) {
+  if (!el || !el.hasAttribute("data-popover-open")) return false;
+  dispatchPopoverEvent(el, "beforetoggle", "open", "closed");
+  el.removeAttribute("data-popover-open");
+  const index = openPopovers.indexOf(el);
+  if (index !== -1) openPopovers.splice(index, 1);
+  const meta = popoverMeta.get(el);
+  if (meta?.hostDialog && meta.onDialogClose) {
+    meta.hostDialog.removeEventListener("close", meta.onDialogClose);
+    meta.hostDialog = null;
+    meta.onDialogClose = null;
+  }
+  if (meta?.homeParent) {
+    const parent = meta.homeParent;
+    const ref = meta.homeNextSibling;
+    meta.homeParent = null;
+    meta.homeNextSibling = null;
+    if (el.parentNode !== parent) {
+      if (parent.isConnected || meta.owner === parent) {
+        parent.insertBefore(el, ref?.parentNode === parent ? ref : null);
+      } else {
+        el.remove();
+      }
+    }
+  }
+  dispatchPopoverEvent(el, "toggle", "open", "closed");
+  return false;
+}
+
+function showFallbackPopover(el) {
+  if (!el) return false;
+  if (el.hasAttribute("data-popover-open")) return true;
+  if (getPopoverType(el) === "auto") {
+    for (const other of [...openPopovers]) {
+      if (other !== el && getPopoverType(other) === "auto" && !other.contains(el)) {
+        hideFallbackPopover(other);
+      }
+    }
+  }
+  if (!dispatchPopoverEvent(el, "beforetoggle", "closed", "open")) return false;
+  let meta = popoverMeta.get(el);
+  if (!meta) {
+    meta = {};
+    popoverMeta.set(el, meta);
+  }
+  const trigger = meta.trigger;
+  const hostDialog = trigger?.closest("dialog[open]") || el.closest("dialog[open]") || null;
+  const targetHost = hostDialog || document.body;
+  if (el.parentNode !== targetHost) {
+    if (!meta.homeParent) {
+      meta.homeParent = meta.owner || el.parentNode;
+      meta.homeNextSibling = el.nextSibling;
+    }
+    targetHost.appendChild(el);
+  }
+  if (hostDialog) {
+    if (meta.hostDialog && meta.onDialogClose) meta.hostDialog.removeEventListener("close", meta.onDialogClose);
+    meta.hostDialog = hostDialog;
+    meta.onDialogClose = () => hideFallbackPopover(el);
+    hostDialog.addEventListener("close", meta.onDialogClose);
+  }
+  el.setAttribute("data-popover-open", "");
+  if (!openPopovers.includes(el)) openPopovers.push(el);
+  dispatchPopoverEvent(el, "toggle", "closed", "open");
+  return true;
+}
+
+function toggleFallbackPopover(el, force) {
+  const open = isPopoverOpen(el);
+  if (force === undefined) return open ? hideFallbackPopover(el) : showFallbackPopover(el);
+  if (force) return open ? true : showFallbackPopover(el);
+  return open ? hideFallbackPopover(el) : false;
+}
+
+function bindPopover(panel, trigger, owner, anchorHeight = 320, anchorOptions = null) {
+  panel.setAttribute("popover", "auto");
+  if (!supportsPopover) popoverMeta.set(panel, { trigger, owner, anchorHeight, anchorOptions });
+}
+
+function updatePopoverTrigger(panel, trigger) {
+  if (supportsPopover || !panel) return;
+  const meta = popoverMeta.get(panel);
+  if (meta) meta.trigger = trigger;
+}
+
+function cleanupPopover(panel) {
+  if (supportsPopover || !panel) return;
+  hideFallbackPopover(panel);
+  const meta = popoverMeta.get(panel);
+  if (meta?.owner && panel.parentNode !== meta.owner) {
+    meta.owner.appendChild(panel);
+  } else if (!meta?.owner && panel.parentNode) {
+    panel.remove();
+  }
+}
+
+if (!supportsPopover) {
+  document.documentElement.classList.add("no-popover");
+  Object.defineProperties(HTMLElement.prototype, {
+    showPopover: { configurable: true, writable: true, value() { showFallbackPopover(this); } },
+    hidePopover: { configurable: true, writable: true, value() { hideFallbackPopover(this); } },
+    togglePopover: { configurable: true, writable: true, value(force) { return toggleFallbackPopover(this, force); } },
+  });
+
+  const handleOutsideInteraction = (event) => {
+    if (!openPopovers.length) return;
+    const path = typeof event.composedPath === "function" ? event.composedPath() : [];
+    for (const panel of [...openPopovers]) {
+      if (getPopoverType(panel) !== "auto") continue;
+      const meta = popoverMeta.get(panel);
+      const inPanel = path.includes(panel) || (event.target instanceof Node && panel.contains(event.target));
+      const inTrigger = meta?.trigger && (path.includes(meta.trigger) || (event.target instanceof Node && meta.trigger.contains(event.target)));
+      if (!inPanel && !inTrigger) hideFallbackPopover(panel);
+    }
+  };
+  document.addEventListener("pointerdown", handleOutsideInteraction, true);
+  document.addEventListener("click", handleOutsideInteraction, true);
+
+  let recentEscapeDialog = null;
+  let recentEscapeTimer = 0;
+  window.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !openPopovers.length) return;
+    for (let i = openPopovers.length - 1; i >= 0; i--) {
+      const panel = openPopovers[i];
+      if (getPopoverType(panel) !== "auto") continue;
+      const meta = popoverMeta.get(panel);
+      const dialog = meta?.hostDialog || panel.closest("dialog[open]");
+      event.preventDefault();
+      event.stopPropagation();
+      if (dialog) {
+        recentEscapeDialog = dialog;
+        clearTimeout(recentEscapeTimer);
+        recentEscapeTimer = setTimeout(() => { recentEscapeDialog = null; }, 0);
+      }
+      hideFallbackPopover(panel);
+      if (meta?.trigger?.isConnected) meta.trigger.focus({ preventScroll: true });
+      return;
+    }
+  }, true);
+
+  document.addEventListener("cancel", (event) => {
+    if (recentEscapeDialog && event.target === recentEscapeDialog) {
+      event.preventDefault();
+      recentEscapeDialog = null;
+    }
+  }, true);
+
+  const repositionOrClosePopovers = (event) => {
+    if (!openPopovers.length) return;
+    const scrollTarget = event?.type === "scroll" ? event.target : null;
+    for (const panel of [...openPopovers]) {
+      if (scrollTarget && (scrollTarget === panel || (scrollTarget instanceof Node && panel.contains(scrollTarget)))) continue;
+      const meta = popoverMeta.get(panel);
+      const trigger = meta?.trigger;
+      if (!trigger || !trigger.isConnected) {
+        hideFallbackPopover(panel);
+        continue;
+      }
+      const rect = trigger.getBoundingClientRect();
+      const box = trigger.closest(".modal-box") || trigger.closest(".table-wrap");
+      const boxRect = box ? box.getBoundingClientRect() : null;
+      const bounds = {
+        top: Math.max(0, boxRect ? boxRect.top : 0),
+        bottom: Math.min(innerHeight, boxRect ? boxRect.bottom : innerHeight),
+        left: Math.max(0, boxRect ? boxRect.left : 0),
+        right: Math.min(innerWidth, boxRect ? boxRect.right : innerWidth),
+      };
+      const visible = (rect.width > 0 || rect.height > 0)
+        && rect.bottom > bounds.top && rect.top < bounds.bottom
+        && rect.right > bounds.left && rect.left < bounds.right;
+      if (!visible) hideFallbackPopover(panel);
+      else anchor(trigger, panel, meta?.anchorHeight || 320, meta?.anchorOptions || undefined);
+    }
+  };
+  document.addEventListener("scroll", repositionOrClosePopovers, true);
+  window.addEventListener("resize", repositionOrClosePopovers);
 }
 
 /** 模型标签：显示 GPT 图标与模型名称，点击复制。 */
@@ -205,11 +456,32 @@ customElements.define("ui-select", class extends HTMLElement {
     this.label.className = "truncate";
     this.button.append(this.label, Object.assign(document.createElement("ui-icon"), { className: "icon-sm text-subtle" }));
     this.button.lastChild.setAttribute("name", "chevron-down");
-    this.panel = Object.assign(document.createElement("div"), { className: "dropdown-popover", popover: "auto" });
+    this.panel = Object.assign(document.createElement("div"), { className: "dropdown-popover" });
+    bindPopover(this.panel, this.button, this, 320);
     this.append(this.button, this.panel);
-    this.button.addEventListener("click", () => this.panel.togglePopover() && anchor(this.button, this.panel, 320));
-    new MutationObserver((records) => records.some((record) => !this.button.contains(record.target) && !this.panel.contains(record.target)) && this.render()).observe(this, { childList: true, subtree: true, characterData: true, attributeFilter: ["value"] });
+    let wasOpenOnPointerDown = false;
+    this.button.addEventListener("pointerdown", () => {
+      wasOpenOnPointerDown = isPopoverOpen(this.panel);
+    });
+    this.button.addEventListener("click", () => {
+      const skipReopen = wasOpenOnPointerDown;
+      wasOpenOnPointerDown = false;
+      if (skipReopen) {
+        if (isPopoverOpen(this.panel)) this.panel.hidePopover();
+        return;
+      }
+      if (this.panel.togglePopover()) anchor(this.button, this.panel, 320);
+    });
+    new MutationObserver((records) => records.some((record) => {
+      if (this.button.contains(record.target) || this.panel.contains(record.target)) return false;
+      if (record.type === "childList" && [...record.addedNodes, ...record.removedNodes].every((node) => node === this.panel)) return false;
+      return true;
+    }) && this.render()).observe(this, { childList: true, subtree: true, characterData: true, attributeFilter: ["value", "title", "data-meta"] });
     this.render();
+  }
+
+  disconnectedCallback() {
+    cleanupPopover(this.panel);
   }
 
   attributeChangedCallback() {
@@ -240,17 +512,24 @@ customElements.define("ui-select", class extends HTMLElement {
     const values = Array.isArray(this.#value) ? this.#value : [];
     const selected = (option) => multiple ? values.includes(option.value) : option.value === String(this.#value);
     const current = this.options.find(selected);
-    this.label.textContent = multiple ? this.options.filter(selected).map((option) => option.textContent).join(" · ") || this.getAttribute("placeholder") : current ? current.textContent : this.getAttribute("placeholder");
+    const summary = multiple ? this.options.filter(selected).map((option) => option.textContent).join(" · ") : current ? current.textContent : "";
+    this.label.textContent = summary || this.getAttribute("placeholder") || "";
+    this.button.title = summary || "";
     if (current && this.hasAttribute("icon")) this.label.prepend(this.icon());
     this.label.classList.toggle("text-subtle", !current);
     this.button.disabled = this.hasAttribute("disabled");
     this.panel.replaceChildren(...this.options.map((option) => {
-      const item = Object.assign(document.createElement("button"), { type: "button", className: "dropdown-option", textContent: option.textContent });
-      if (this.hasAttribute("icon")) item.prepend(this.icon());
+      const item = Object.assign(document.createElement("button"), { type: "button", className: "dropdown-option" });
+      if (option.title) item.title = option.title;
+      if (this.hasAttribute("icon")) item.append(this.icon());
       if (multiple) {
         const check = Object.assign(document.createElement("ui-icon"), { className: "icon-sm dropdown-check" });
         check.setAttribute("name", "check");
-        item.prepend(check);
+        item.append(check);
+      }
+      item.append(Object.assign(document.createElement("span"), { className: "dropdown-option-label", textContent: option.textContent }));
+      if (option.dataset.meta) {
+        item.append(Object.assign(document.createElement("span"), { className: "dropdown-option-meta", textContent: option.dataset.meta }));
       }
       item.setAttribute("aria-selected", selected(option));
       item.addEventListener("click", () => {
@@ -315,7 +594,8 @@ customElements.define("ui-date", class extends HTMLElement {
     if (this.button) return;
     this.range = this.getAttribute("mode") === "range";
     this.button = Object.assign(document.createElement("button"), { type: "button" });
-    this.panel = Object.assign(document.createElement("div"), { className: "dropdown-popover date-panel", popover: "auto" });
+    this.panel = Object.assign(document.createElement("div"), { className: "dropdown-popover date-panel" });
+    bindPopover(this.panel, this.button, this, 320);
     this.append(this.button, this.panel);
     this.button.addEventListener("click", (event) => event.target.closest("[data-clear]") ? this.pick(this.range ? [] : "") : this.panel.togglePopover() && anchor(this.button, this.panel, 320));
     this.panel.addEventListener("beforetoggle", (event) => {
@@ -345,6 +625,10 @@ customElements.define("ui-date", class extends HTMLElement {
       this.renderPanel();
     });
     this.render();
+  }
+
+  disconnectedCallback() {
+    cleanupPopover(this.panel);
   }
 
   get value() {
@@ -436,6 +720,9 @@ Alpine.data("overview", () => {
         this.modelPage = 1;
         this.load("calls");
       });
+      this.$watch("$store.theme.resolved", () => {
+        if (this.calls?.summary?.total) this.drawChart();
+      });
     },
 
     destroy() {
@@ -494,8 +781,11 @@ Alpine.data("overview", () => {
     async drawChart() {
       const { default: Chart } = await import("chart.js/auto");
       await this.$nextTick();
+      if (!this.$refs.trend) return;
       const style = getComputedStyle(document.documentElement);
       const token = (name) => style.getPropertyValue(name).trim();
+      const textMuted = token("--color-text-muted");
+      const gridColor = token("--chart-grid");
       const labels = this.calls.trend.map((item) => dayjs(item.time).format(this.period === "24h" ? "HH:mm" : "MM-DD HH:mm"));
       const datasets = [["success", "成功", "--chart-1"], ["failed", "失败", "--chart-2"], ["running", "进行中", "--chart-3"]].map(([key, label, color]) => ({
         label,
@@ -505,25 +795,31 @@ Alpine.data("overview", () => {
         maxBarThickness: 20,
         stack: "calls",
       }));
+      Chart.defaults.font.family = token("--font-sans");
+      Chart.defaults.font.size = 12;
+      Chart.defaults.color = textMuted;
       if (chart) {
         Object.assign(chart.data, { labels, datasets });
+        chart.options.color = textMuted;
+        chart.options.plugins.legend.labels.color = textMuted;
+        chart.options.scales.x.ticks.color = textMuted;
+        chart.options.scales.y.ticks.color = textMuted;
+        chart.options.scales.y.grid.color = gridColor;
         chart.update("none");
         return;
       }
-      Chart.defaults.font.family = token("--font-sans");
-      Chart.defaults.font.size = 12;
-      Chart.defaults.color = token("--color-text-muted");
       chart = new Chart(this.$refs.trend, {
         type: "bar",
         data: { labels, datasets },
         options: {
           maintainAspectRatio: false,
           animation: false,
+          color: textMuted,
           interaction: { mode: "index", intersect: false },
-          plugins: { legend: { position: "bottom", labels: { boxWidth: 8, boxHeight: 8, usePointStyle: true, pointStyle: "rectRounded" } } },
+          plugins: { legend: { position: "bottom", labels: { color: textMuted, boxWidth: 8, boxHeight: 8, usePointStyle: true, pointStyle: "rectRounded" } } },
           scales: {
-            x: { stacked: true, grid: { display: false }, border: { display: false }, ticks: { maxTicksLimit: 8, maxRotation: 0 } },
-            y: { stacked: true, beginAtZero: true, border: { display: false }, grid: { color: token("--chart-grid") }, ticks: { precision: 0 } },
+            x: { stacked: true, grid: { display: false }, border: { display: false }, ticks: { color: textMuted, maxTicksLimit: 8, maxRotation: 0 } },
+            y: { stacked: true, beginAtZero: true, border: { display: false }, grid: { color: gridColor }, ticks: { color: textMuted, precision: 0 } },
           },
         },
       });
@@ -538,7 +834,6 @@ const running = (part) => part.status === "queued" || part.status === "running";
 const imagePart = (task, index, total, ratio) => ({ type: "image_task", task_id: String(task.id), index, total, ratio, status: task.status, progress: task.progress, elapsed_seconds: task.elapsed_seconds, duration_ms: task.duration_ms, url: task.results[0]?.url, error: task.error });
 const userContent = (text, images) => images.length ? [...(text ? [{ type: "text", text }] : []), ...images.map((image) => ({ type: "image_url", image_url: { url: image.url } }))] : text;
 const sizeOf = (settings) => settings.ratio === "auto" ? "auto" : ratios.find(([value]) => value === settings.ratio).slice(1, 3).join("x");
-const fromUrl = async (url, name) => ({ id: uid(), name, url, file: await urlToFile(url, name) });
 
 /** 创作模式：每个模式对应的记录类型，第一个为默认类型。 */
 const creationModes = [
@@ -550,7 +845,8 @@ const recordIcons = { chat: "message-circle", image: "image", speech: "audio-lin
 
 Alpine.data("chat", () => {
   const retrying = new Set();
-  let followed, recorder;
+  const pendingPreviews = new Map();
+  let followed, recorder, selectionSeq = 0, pendingOps = 0;
 
   return {
     modes: creationModes,
@@ -585,10 +881,16 @@ Alpine.data("chat", () => {
     audio: null,
     recording: false,
     quota: null,
+    todayImages: null,
+    dailyLimit: 0,
     settings: { ratio: "1:1", count: 1 },
     input: "",
     images: [],
+    uploading: 0,
+    previews: {},
+    missingImages: {},
     loading: false,
+    busyMap: {},
     error: "",
     sideOpen: false,
     gone: false,
@@ -607,12 +909,22 @@ Alpine.data("chat", () => {
     destroy() {
       this.gone = true;
       recorder?.stream.getTracks().forEach((track) => track.stop());
+      Object.values(this.previews).forEach((url) => URL.revokeObjectURL(url));
+    },
+
+    get quotaLabel() {
+      if (this.todayImages === null) return "今日生图 —";
+      if (this.dailyLimit > 0 && this.quota !== null) return `今日 ${fmtNumber(this.todayImages)} · 剩 ${fmtNumber(this.quota)}`;
+      return `今日生图 ${fmtNumber(this.todayImages)}`;
     },
 
     async loadQuota() {
       if (session.get().role !== "admin") return;
       try {
-        this.quota = (await api("/api/accounts/summary")).quota;
+        const s = await api("/api/accounts/summary");
+        this.quota = s.quota;
+        this.todayImages = s.today_images ?? 0;
+        this.dailyLimit = s.daily_limit ?? 0;
       } catch (error) {
         toast(error.message);
       }
@@ -626,12 +938,42 @@ Alpine.data("chat", () => {
       return this.active ? this.active.messages : [];
     },
 
+    beginOp() {
+      pendingOps++;
+      this.loading = true;
+    },
+
+    endOp() {
+      pendingOps = Math.max(0, pendingOps - 1);
+      this.loading = pendingOps > 0;
+    },
+
+    markBusy(id, delta) {
+      if (id == null) return;
+      const next = (this.busyMap[id] || 0) + delta;
+      if (next > 0) {
+        this.busyMap = { ...this.busyMap, [id]: next };
+      } else {
+        const { [id]: _, ...rest } = this.busyMap;
+        this.busyMap = rest;
+      }
+    },
+
+    isBusy(id) {
+      return id != null && (Boolean(this.busyMap[id]) || this.polling.has(id));
+    },
+
+    get hasBusy() {
+      return this.loading || Object.keys(this.busyMap).length > 0 || this.polling.size > 0;
+    },
+
     get waiting() {
-      return this.loading && this.messages.at(-1)?.role === "user";
+      const busy = this.activeId != null ? this.isBusy(this.activeId) : this.loading;
+      return busy && this.messages.at(-1)?.role === "user";
     },
 
     get canSend() {
-      if (this.loading) return false;
+      if (this.loading || this.uploading > 0) return false;
       if (this.mode === "chat") return this.input || this.images.length;
       if (this.type === "transcription") return Boolean(this.audio);
       return this.input;
@@ -659,39 +1001,63 @@ Alpine.data("chat", () => {
     },
 
     async select(id) {
+      const seq = ++selectionSeq;
       try {
-        this.loaded[id] = await api(`/api/conversations/${id}`);
+        const conversation = await api(`/api/conversations/${id}`);
+        if (this.gone || seq !== selectionSeq || !this.list.some((entry) => entry.id === id)) return;
+        this.loaded[id] = conversation;
         this.activeId = id;
         this.error = "";
         this.sideOpen = false;
         this.poll(id);
       } catch (error) {
+        if (seq !== selectionSeq) return;
         this.error = error.message;
       }
     },
 
     newRecord() {
+      selectionSeq++;
       this.activeId = null;
       this.error = "";
       this.sideOpen = false;
     },
 
     async remove(item) {
+      if (this.isBusy(item.id)) {
+        toast("该记录正在生成中，请稍后再删除", "warning");
+        return;
+      }
       if (!await confirmDialog({ title: "删除记录", text: `确定删除「${item.title}」吗？`, ok: "删除" })) return;
+      if (this.isBusy(item.id)) {
+        toast("该记录正在生成中，请稍后再删除", "warning");
+        return;
+      }
       try {
         await api(`/api/conversations/${item.id}`, { method: "DELETE" });
         this.list = this.list.filter((entry) => entry.id !== item.id);
-        if (this.activeId === item.id) this.activeId = null;
+        delete this.loaded[item.id];
+        if (this.activeId === item.id) {
+          selectionSeq++;
+          this.activeId = null;
+        }
       } catch (error) {
         toast(error.message);
       }
     },
 
     async clearAll() {
+      if (this.hasBusy) {
+        toast("当前有正在进行的生成任务，请等待完成后再清空", "warning");
+        return;
+      }
       if (!await confirmDialog({ title: "清空记录", text: "删除全部创作记录，此操作无法撤销。", ok: "全部删除" })) return;
+      if (this.hasBusy) return;
       try {
         await api("/api/conversations", { method: "DELETE" });
+        selectionSeq++;
         this.list = [];
+        this.loaded = {};
         this.activeId = null;
         this.sideOpen = false;
       } catch (error) {
@@ -701,6 +1067,7 @@ Alpine.data("chat", () => {
 
     /** 更新本地记录并同步保存。 */
     async save(id, changes) {
+      if (!this.loaded[id]) return;
       Object.assign(this.loaded[id], changes);
       await api(`/api/conversations/${id}`, { method: "PATCH", body: changes });
     },
@@ -714,23 +1081,90 @@ Alpine.data("chat", () => {
         return { id: this.activeId, messages, turn };
       }
       const created = await api("/api/conversations", { method: "POST", body: { title: title.slice(0, 30), type, model, messages: turn, extra } });
+      selectionSeq++;
       this.loaded[created.id] = created;
       this.list.unshift({ id: created.id, title: created.title, type });
       this.activeId = created.id;
       return { id: created.id, messages: turn, turn };
     },
 
+    rememberPreview(url, blob) {
+      if (!isUploadUrl(url)) return url;
+      if (this.previews[url]) return this.previews[url];
+      const objectUrl = URL.createObjectURL(blob);
+      this.previews[url] = objectUrl;
+      delete this.missingImages[url];
+      return objectUrl;
+    },
+
+    loadPreview(url) {
+      if (!isUploadUrl(url)) return Promise.resolve(url);
+      if (this.previews[url]) return Promise.resolve(this.previews[url]);
+      if (this.missingImages[url]) return Promise.resolve("");
+      if (pendingPreviews.has(url)) return pendingPreviews.get(url);
+      const task = api.blob(url)
+        .then((blob) => this.gone ? "" : this.rememberPreview(url, blob))
+        .catch(() => {
+          if (!this.gone) this.missingImages[url] = true;
+          return "";
+        })
+        .finally(() => pendingPreviews.delete(url));
+      pendingPreviews.set(url, task);
+      return task;
+    },
+
+    imageSrc(url) {
+      if (!url) return "";
+      if (!isUploadUrl(url)) return url;
+      if (this.previews[url]) return this.previews[url];
+      if (!this.missingImages[url]) this.loadPreview(url);
+      return "";
+    },
+
+    imageMissing(url) {
+      return Boolean(url && this.missingImages[url]);
+    },
+
+    markImageMissing(url) {
+      if (url) this.missingImages[url] = true;
+    },
+
+    async normalizeReference(url, name) {
+      const filename = name || "image.png";
+      if (!url) throw new Error("参考图地址为空");
+      if (url.startsWith("data:")) {
+        const file = await urlToFile(url, filename);
+        const uploaded = await uploadImage(file);
+        this.rememberPreview(uploaded.url, file);
+        return { id: uid(), name: filename, url: uploaded.url };
+      }
+      if (isUploadUrl(url)) {
+        const preview = await this.loadPreview(url);
+        if (!preview) throw new Error("参考图已过期或不存在");
+        return { id: uid(), name: filename, url };
+      }
+      return { id: uid(), name: filename, url };
+    },
+
     async addImages(files) {
+      const picked = [...files];
+      if (!picked.length) return;
       this.error = "";
+      this.uploading++;
       try {
-        const images = await Promise.all([...files].map(async (file) => {
-          if (!file.type.startsWith("image/")) throw new Error(`${file.name} 不是图片文件`);
-          if (file.size > 10 * 1024 * 1024) throw new Error(`${file.name} 超过 10MB`);
-          return { id: uid(), name: file.name, url: await readDataUrl(file), file };
+        const images = await Promise.all(picked.map(async (file) => {
+          const filename = file.name || "image.png";
+          if (!file.type.startsWith("image/")) throw new Error(`${filename} 不是图片文件`);
+          if (file.size > 10 * 1024 * 1024) throw new Error(`${filename} 超过 10MB`);
+          const uploaded = await uploadImage(file);
+          this.rememberPreview(uploaded.url, file);
+          return { id: uid(), name: filename, url: uploaded.url };
         }));
         this.images.push(...images);
       } catch (error) {
         this.error = error.message;
+      } finally {
+        this.uploading--;
       }
     },
 
@@ -751,42 +1185,56 @@ Alpine.data("chat", () => {
     async sendChat() {
       const extra = { web_search: this.webSearch, reasoning_effort: this.effort };
       const body = { model: this.model, stream: true, ...(this.effort && { reasoning: { effort: this.effort } }), ...(this.webSearch && { tools: [{ type: "web_search" }] }) };
-      this.loading = true;
+      let busyId = this.active ? this.activeId : null;
+      this.beginOp();
+      this.markBusy(busyId, 1);
       this.error = "";
       let id, base, turn, output = "";
       try {
         ({ id, messages: base, turn } = await this.begin("chat", this.model, this.input || "图片提问", userContent(this.input, this.images), extra));
+        if (busyId == null) {
+          busyId = id;
+          this.markBusy(busyId, 1);
+        }
         this.input = "";
         this.images = [];
         await api.stream("/v1/responses", { ...body, input: turn }, (event) => {
           if (event.type !== "response.output_text.delta") return;
           output += event.delta;
-          this.loaded[id].messages = [...base, { role: "assistant", content: output }];
+          if (this.loaded[id]) this.loaded[id].messages = [...base, { role: "assistant", content: output }];
         });
         await this.save(id, { messages: [...base, { role: "assistant", content: output }] });
       } catch (error) {
         this.error = error.message;
-        if (id && !output) await this.save(id, { messages: [...base, { role: "assistant", content: error.message }] });
+        if (id && !output) await this.save(id, { messages: [...base, { role: "assistant", content: error.message }] }).catch(() => {});
       } finally {
-        this.loading = false;
+        this.markBusy(busyId, -1);
+        this.endOp();
       }
     },
 
     async sendSpeech() {
       const { input, voice, format } = this;
-      this.loading = true;
+      let busyId = this.active ? this.activeId : null;
+      this.beginOp();
+      this.markBusy(busyId, 1);
       this.error = "";
       let id, base;
       try {
         ({ id, messages: base } = await this.begin("speech", voice, input, input, { voice, format }));
+        if (busyId == null) {
+          busyId = id;
+          this.markBusy(busyId, 1);
+        }
         this.input = "";
         const blob = await api.blob("/v1/audio/speech", { method: "POST", body: { input, voice, response_format: format } });
         await this.save(id, { messages: [...base, { role: "assistant", content: [{ type: "audio", url: await readDataUrl(blob), format }] }] });
       } catch (error) {
         this.error = error.message;
-        if (id) await this.save(id, { messages: [...base, { role: "assistant", content: `合成失败：${error.message}` }] });
+        if (id) await this.save(id, { messages: [...base, { role: "assistant", content: `合成失败：${error.message}` }] }).catch(() => {});
       } finally {
-        this.loading = false;
+        this.markBusy(busyId, -1);
+        this.endOp();
       }
     },
 
@@ -795,19 +1243,26 @@ Alpine.data("chat", () => {
       const form = new FormData();
       form.append("file", file);
       form.append("model", "gpt-transcribe");
-      this.loading = true;
+      let busyId = this.active ? this.activeId : null;
+      this.beginOp();
+      this.markBusy(busyId, 1);
       this.error = "";
       let id, base;
       try {
         ({ id, messages: base } = await this.begin("transcription", "gpt-transcribe", file.name, [{ type: "audio_file", name: file.name, size: file.size }], {}));
+        if (busyId == null) {
+          busyId = id;
+          this.markBusy(busyId, 1);
+        }
         this.audio = null;
         const { text } = await api("/v1/audio/transcriptions", { method: "POST", body: form });
         await this.save(id, { messages: [...base, { role: "assistant", content: text }] });
       } catch (error) {
         this.error = error.message;
-        if (id) await this.save(id, { messages: [...base, { role: "assistant", content: `转写失败：${error.message}` }] });
+        if (id) await this.save(id, { messages: [...base, { role: "assistant", content: `转写失败：${error.message}` }] }).catch(() => {});
       } finally {
-        this.loading = false;
+        this.markBusy(busyId, -1);
+        this.endOp();
       }
     },
 
@@ -843,26 +1298,35 @@ Alpine.data("chat", () => {
 
     async submitImage(prompt, model, settings, refs, historyId, turnId) {
       if (!refs.length) return api("/api/tasks/image-generation", { method: "POST", body: { prompt, history_id: historyId, turn_id: turnId, model, size: sizeOf(settings), n: 1 } });
-      const form = new FormData();
-      refs.forEach((image) => form.append("image", image.file));
-      form.append("prompt", prompt);
-      if (historyId) form.append("history_id", historyId);
-      if (turnId) form.append("turn_id", turnId);
-      form.append("model", model);
-      form.append("size", sizeOf(settings));
-      form.append("n", 1);
-      return api("/api/tasks/image-edit", { method: "POST", body: form });
+      return api("/api/tasks/image-edit", {
+        method: "POST",
+        body: {
+          prompt,
+          ...(historyId && { history_id: historyId }),
+          ...(turnId && { turn_id: turnId }),
+          model,
+          size: sizeOf(settings),
+          n: 1,
+          images: refs.map((image) => ({ url: image.url, filename: image.name })),
+        },
+      });
     },
 
     async runImageTurn(prompt, model, settings, refs) {
       const turn = { prompt, model, settings: { ...settings }, references: refs.map(({ id, name, url }) => ({ id, name, url })) };
       const extra = { image_settings: turn.settings };
-      this.loading = true;
+      let busyId = this.active ? this.activeId : null;
+      this.beginOp();
+      this.markBusy(busyId, 1);
       this.error = "";
       let id, base, parts = [];
       const assistant = (content) => ({ role: "assistant", content, image_turn: turn });
       try {
         ({ id, messages: base } = await this.begin("image", model, prompt, userContent(prompt, refs), extra));
+        if (busyId == null) {
+          busyId = id;
+          this.markBusy(busyId, 1);
+        }
         this.input = "";
         this.images = [];
         const first = await this.submitImage(prompt, model, settings, refs);
@@ -873,9 +1337,10 @@ Alpine.data("chat", () => {
         await this.poll(id);
       } catch (error) {
         this.error = error.message;
-        if (id) await this.save(id, { messages: [...base, assistant(parts.length ? parts.map((part) => running(part) ? { ...part, status: "error", error: error.message } : part) : `生成失败：${error.message}`)] });
+        if (id) await this.save(id, { messages: [...base, assistant(parts.length ? parts.map((part) => running(part) ? { ...part, status: "error", error: error.message } : part) : `生成失败：${error.message}`)] }).catch(() => {});
       } finally {
-        this.loading = false;
+        this.markBusy(busyId, -1);
+        this.endOp();
       }
     },
 
@@ -883,14 +1348,19 @@ Alpine.data("chat", () => {
     async poll(id) {
       if (this.polling.has(id)) return;
       this.polling.add(id);
+      this.markBusy(id, 1);
       try {
         while (!this.gone) {
-          const ids = this.loaded[id].messages.flatMap((message) => this.parts(message, "image_task")).filter(running).map((part) => part.task_id);
+          const current = this.loaded[id];
+          if (!current) break;
+          const ids = current.messages.flatMap((message) => this.parts(message, "image_task")).filter(running).map((part) => part.task_id);
           if (!ids.length) break;
           await sleep(2000);
-          if (this.gone) break;
+          if (this.gone || !this.loaded[id]) break;
           const found = new Map((await api(`/api/tasks?ids=${ids}`)).items.map((task) => [String(task.id), task]));
-          const messages = this.loaded[id].messages.map((message) => this.parts(message, "image_task").some((part) => found.has(part.task_id)) ? { ...message, content: message.content.map((part) => found.has(part.task_id) ? imagePart(found.get(part.task_id), part.index, part.total, part.ratio) : part) } : message);
+          const latest = this.loaded[id];
+          if (this.gone || !latest) break;
+          const messages = latest.messages.map((message) => this.parts(message, "image_task").some((part) => found.has(part.task_id)) ? { ...message, content: message.content.map((part) => found.has(part.task_id) ? imagePart(found.get(part.task_id), part.index, part.total, part.ratio) : part) } : message);
           await this.save(id, { messages });
         }
         this.loadQuota();
@@ -898,24 +1368,33 @@ Alpine.data("chat", () => {
         this.error = error.message;
       } finally {
         this.polling.delete(id);
+        this.markBusy(id, -1);
       }
     },
 
     async retryTask(messageIndex, failed, turn) {
-      if (retrying.has(failed.task_id)) return;
-      retrying.add(failed.task_id);
       const id = this.activeId;
-      this.loading = true;
+      if (id == null || !this.loaded[id] || retrying.has(failed.task_id)) return;
+      retrying.add(failed.task_id);
+      this.beginOp();
+      this.markBusy(id, 1);
       this.error = "";
-      const replace = (taskId, part) => this.save(id, { messages: this.loaded[id].messages.map((message, index) => index === messageIndex ? { ...message, content: message.content.map((item) => item.task_id === taskId ? part : item) } : message) });
+      const replace = (taskId, part) => {
+        const record = this.loaded[id];
+        if (!record) return Promise.resolve();
+        return this.save(id, { messages: record.messages.map((message, index) => index === messageIndex ? { ...message, content: message.content.map((item) => item.task_id === taskId ? part : item) } : message) });
+      };
       try {
         const previous = (await api(`/api/tasks?ids=${failed.task_id}`)).items[0];
-        const refs = await Promise.all(turn.references.map((ref) => fromUrl(ref.url, ref.name)));
-        let part = imagePart(await this.submitImage(turn.prompt, turn.model, turn.settings, refs, previous.history_id || previous.id, previous.turn_id || previous.id), failed.index, failed.total, failed.ratio);
+        const refs = turn.references || [];
+        let part = imagePart(await this.submitImage(turn.prompt, turn.model, turn.settings, refs, previous?.history_id || previous?.id, previous?.turn_id || previous?.id), failed.index, failed.total, failed.ratio);
         await replace(failed.task_id, part);
-        while (running(part)) {
+        while (running(part) && !this.gone && this.loaded[id]) {
           await sleep(2000);
-          const next = imagePart((await api(`/api/tasks?ids=${part.task_id}`)).items[0], failed.index, failed.total, failed.ratio);
+          if (this.gone || !this.loaded[id]) break;
+          const task = (await api(`/api/tasks?ids=${part.task_id}`)).items[0];
+          if (!task) break;
+          const next = imagePart(task, failed.index, failed.total, failed.ratio);
           await replace(part.task_id, next);
           part = next;
         }
@@ -924,34 +1403,64 @@ Alpine.data("chat", () => {
         this.error = error.message;
       } finally {
         retrying.delete(failed.task_id);
-        this.loading = retrying.size > 0;
+        this.markBusy(id, -1);
+        this.endOp();
       }
     },
 
     /** 把图片记录的提示词、参考图和设置放回输入框。 */
     async reuseTurn(turn) {
+      this.error = "";
+      this.setMode("image");
+      this.input = turn.prompt;
+      this.model = turn.model;
+      this.settings = { ...turn.settings };
+      const refs = turn.references || [];
+      if (!refs.length) {
+        this.images = [];
+        return;
+      }
+      this.uploading++;
       try {
-        this.setMode("image");
-        this.images = await Promise.all(turn.references.map((ref) => fromUrl(ref.url, ref.name)));
-        this.input = turn.prompt;
-        this.model = turn.model;
-        this.settings = { ...turn.settings };
-      } catch (error) {
-        this.error = error.message;
+        const results = await Promise.allSettled(refs.map((ref) => this.normalizeReference(ref.url, ref.name)));
+        this.images = results.filter((item) => item.status === "fulfilled").map((item) => item.value);
+        const failed = results.filter((item) => item.status === "rejected");
+        if (failed.length) {
+          this.error = failed.length === refs.length ? failed[0].reason.message : "部分参考图已过期或无法读取，已跳过";
+        }
+      } finally {
+        this.uploading--;
       }
     },
 
     async addToEdit(url, name, turn) {
+      this.error = "";
+      if (this.mode === "voice" || turn) this.setMode("image");
+      if (turn) {
+        this.model = turn.model;
+        this.settings = { ...turn.settings };
+      }
+      this.uploading++;
       try {
-        if (this.mode === "voice" || turn) this.setMode("image");
-        this.images.push(await fromUrl(url, name));
-        if (turn) {
-          this.model = turn.model;
-          this.settings = { ...turn.settings };
-        }
+        this.images.push(await this.normalizeReference(url, name));
       } catch (error) {
         this.error = error.message;
+      } finally {
+        this.uploading--;
       }
+    },
+
+    openMessageImages(message, imageIndex) {
+      const parts = this.parts(message, "image_url");
+      const target = parts[imageIndex]?.image_url?.url;
+      const items = parts
+        .map((item) => item.image_url?.url)
+        .filter((url) => url && !this.imageMissing(url))
+        .map((url) => ({ url, src: this.imageSrc(url) }))
+        .filter((item) => item.src);
+      if (!items.length) return;
+      const targetIndex = Math.max(0, items.findIndex((item) => item.url === target));
+      lightbox(items.map(({ src }) => ({ src })), targetIndex);
     },
 
     setRatio(ratio) {
@@ -963,7 +1472,8 @@ Alpine.data("chat", () => {
 
     openImage(message, part) {
       const done = this.parts(message, "image_task").filter((item) => item.url);
-      lightbox(done.map((item) => ({ src: item.url })), done.indexOf(part));
+      const prompt = message.image_turn?.prompt || "";
+      lightbox(done.map((item) => ({ src: item.url, prompt })), done.indexOf(part));
     },
 
     turnMeta(turn) {
@@ -1002,12 +1512,27 @@ const importText = (data) => `新增 ${data.added} 个，跳过 ${data.skipped} 
 
 const accountOf = (raw) => raw.access_token || raw.accessToken ? { ...raw, access_token: raw.access_token || raw.accessToken, accessToken: undefined } : null;
 
+const isAccountNotFoundError = (error) => error?.status === 404 || /账号不存在/.test(error?.message || "");
+
 Alpine.data("accounts", () => {
   const timers = {};
+  let loadSeq = 0;
+  let gone = false;
+  let lastLoadedAt = 0;
+  let lastAutoRefreshAt = 0;
+  let onVisibilityChange = null;
+  let onWindowFocus = null;
+  let actionMenuEl = null;
+  let actionMenuTrigger = null;
+  let onActionMenuViewportChange = null;
+  let skipActionMenuToggleKey = "";
+  let skipActionMenuToggleAt = 0;
 
   return {
     tab: "accounts",
-    statuses: { 正常: "badge-success", 限流: "badge-warning", 异常: "badge-error", 禁用: "badge-neutral" },
+    statuses: { 正常: "badge-success", 限流: "badge-warning", 生图冷却: "badge-warning", 上传冷却: "badge-warning", 达日上限: "badge-warning", 异常: "badge-error", 禁用: "badge-neutral" },
+    filterStatuses: ["正常", "限流", "生图冷却", "上传冷却", "达日上限", "异常", "禁用"],
+    editStatuses: ["正常", "异常", "禁用"],
     jobStatus: JOB_STATUS,
 
     summary: null,
@@ -1025,6 +1550,11 @@ Alpine.data("accounts", () => {
     models: { open: false, loading: false, items: [] },
     detail: null,
     detailTab: "info",
+    actionMenuKey: "",
+    actionMenuFallback: null,
+    rowActionBusy: {},
+    memoryStates: {},
+    batch: { open: false, action: "", title: "", running: false, total: 0, done: 0, succeeded: 0, failed: 0, rows: [] },
     edit: { open: false, account: null, status: "", proxy: "", saving: false, testing: false },
     imp: { open: false, method: "menu", tokens: "", session: "", codex: "", email: "", oauth: null, callback: "", starting: false, submitting: false },
 
@@ -1038,43 +1568,239 @@ Alpine.data("accounts", () => {
     init() {
       this.loadAccounts();
       this.$watch("tab", (tab) => {
-        Object.values(timers).forEach(clearTimeout);
+        this.closeActionMenu();
         tab === "accounts" ? this.loadAccounts() : this.loadSources(tab);
       });
       this.$watch("query", () => this.reload());
       this.$watch("type", () => this.reload());
       this.$watch("status", () => this.reload());
+
+      onVisibilityChange = () => {
+        if (document.hidden) return;
+        this.triggerForegroundRefresh("visibility");
+      };
+      onWindowFocus = () => {
+        this.triggerForegroundRefresh("focus");
+      };
+      onActionMenuViewportChange = (event) => {
+        if (!actionMenuEl || !isPopoverOpen(actionMenuEl)) return;
+        const scrollTarget = event?.type === "scroll" ? event.target : null;
+        if (scrollTarget && (scrollTarget === actionMenuEl || (scrollTarget instanceof Node && actionMenuEl.contains(scrollTarget)))) return;
+        if (!actionMenuTrigger || !actionMenuTrigger.isConnected) {
+          this.closeActionMenu();
+          return;
+        }
+        const rect = actionMenuTrigger.getBoundingClientRect();
+        const clip = actionMenuTrigger.closest(".table-wrap") || actionMenuTrigger.closest(".main");
+        const clipRect = clip ? clip.getBoundingClientRect() : null;
+        const topBound = Math.max(0, clipRect ? clipRect.top : 0);
+        const bottomBound = Math.min(innerHeight, clipRect ? clipRect.bottom : innerHeight);
+        const leftBound = Math.max(0, clipRect ? clipRect.left : 0);
+        const rightBound = Math.min(innerWidth, clipRect ? clipRect.right : innerWidth);
+        const visible = (rect.width > 0 || rect.height > 0)
+          && rect.bottom > topBound && rect.top < bottomBound
+          && rect.right > leftBound && rect.left < rightBound;
+        if (!visible) this.closeActionMenu();
+        else this.positionActionMenu();
+      };
+      document.addEventListener("visibilitychange", onVisibilityChange);
+      window.addEventListener("focus", onWindowFocus);
+      document.addEventListener("scroll", onActionMenuViewportChange, true);
+      window.addEventListener("resize", onActionMenuViewportChange);
     },
 
     destroy() {
+      gone = true;
+      this.closeActionMenu();
       Object.values(timers).forEach(clearTimeout);
+      if (onVisibilityChange) {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        onVisibilityChange = null;
+      }
+      if (onWindowFocus) {
+        window.removeEventListener("focus", onWindowFocus);
+        onWindowFocus = null;
+      }
+      if (onActionMenuViewportChange) {
+        document.removeEventListener("scroll", onActionMenuViewportChange, true);
+        window.removeEventListener("resize", onActionMenuViewportChange);
+        onActionMenuViewportChange = null;
+      }
+      actionMenuEl = null;
+    },
+
+    canAutoRefresh() {
+      return !gone
+        && !document.hidden
+        && this.tab === "accounts"
+        && !this.loading
+        && !this.busy
+        && !this.hasRowActionBusy
+        && !this.actionMenuKey
+        && !this.batch.running
+        && !this.edit.open
+        && !this.edit.saving
+        && !this.imp.open
+        && !this.imp.submitting
+        && !this.poolForm.open
+        && !this.serverForm.open
+        && !this.browser.open
+        && !Alpine.store("confirm").open;
+    },
+
+    triggerForegroundRefresh(source) {
+      if (!this.canAutoRefresh()) return;
+      const now = Date.now();
+      if (source === "focus") {
+        if (now - lastAutoRefreshAt < 2000 || now - lastLoadedAt < 2000) return;
+      } else if (now - lastAutoRefreshAt < 500) {
+        return;
+      }
+      lastAutoRefreshAt = now;
+      this.loadAccounts({ silent: true, keepSelection: true });
+    },
+
+    sameAccount(a, b) {
+      if (!a || !b) return false;
+      if (a.access_token && b.access_token && a.access_token === b.access_token) return true;
+      if (a.email && b.email && a.email === b.email) return true;
+      return false;
+    },
+
+    findAccount(items, target) {
+      if (!Array.isArray(items) || !target) return null;
+      return items.find((item) => this.sameAccount(item, target)) || null;
+    },
+
+    closeModalsForAccount(account) {
+      if (!account) return;
+      if (this.actionMenuAccount && this.sameAccount(this.actionMenuAccount, account)) {
+        this.closeActionMenu();
+      }
+      if (this.detail && this.sameAccount(this.detail, account)) {
+        this.detail = null;
+      }
+      if (this.edit.open && this.edit.account && this.sameAccount(this.edit.account, account)) {
+        this.edit.open = false;
+        this.edit.account = null;
+      }
     },
 
     /* ---------- 账号 ---------- */
-    async loadAccounts() {
-      this.loading = true;
+    async loadAccounts({ silent = false, keepSelection = false } = {}) {
+      const seq = ++loadSeq;
+      if (!silent) this.loading = true;
       const params = new URLSearchParams({ page: this.page, page_size: this.size, query: this.query, type: this.type, status: this.status });
       try {
-        const [summary, data] = await Promise.all([api("/api/accounts/summary"), api(`/api/accounts?${params}`)]);
-        Object.assign(this, { summary, items: data.items, types: data.types, total: data.total, selected: [] });
+        let [summary, data] = await Promise.all([api("/api/accounts/summary"), api(`/api/accounts?${params}`)]);
+        if (gone || seq !== loadSeq) return;
+
+        if (data.total === 0 && this.page > 1) {
+          this.page = 1;
+        } else if (this.page > 1 && data.items.length === 0 && data.total > 0) {
+          this.page = Math.max(1, Math.ceil(data.total / this.size));
+          const fallbackParams = new URLSearchParams({ page: this.page, page_size: this.size, query: this.query, type: this.type, status: this.status });
+          data = await api(`/api/accounts?${fallbackParams}`);
+          if (gone || seq !== loadSeq) return;
+        }
+
+        let nextSelected = [];
+        if (keepSelection && this.selected.length) {
+          const prevByToken = new Map(this.items.map((item) => [item.access_token, item]));
+          const currentTokens = new Set(data.items.map((item) => item.access_token));
+          const currentByEmail = new Map(data.items.filter((item) => item.email).map((item) => [item.email, item]));
+          for (const token of this.selected) {
+            if (currentTokens.has(token)) {
+              if (!nextSelected.includes(token)) nextSelected.push(token);
+            } else {
+              const prev = prevByToken.get(token);
+              const rotated = prev?.email ? currentByEmail.get(prev.email) : null;
+              if (rotated && !nextSelected.includes(rotated.access_token)) {
+                nextSelected.push(rotated.access_token);
+              }
+            }
+          }
+        }
+
+        Object.assign(this, { summary, items: data.items, types: data.types, total: data.total, selected: nextSelected });
+        lastLoadedAt = Date.now();
+
+        if (this.batch.rows.length) {
+          for (const row of this.batch.rows) {
+            const matched = this.findAccount(data.items, row.account);
+            if (matched) row.account = matched;
+          }
+        }
+
+        const openTargets = [];
+        if (this.detail) openTargets.push({ kind: "detail", account: this.detail });
+        if (this.edit.open && this.edit.account) openTargets.push({ kind: "edit", account: this.edit.account });
+
+        const missingTargets = [];
+        for (const target of openTargets) {
+          const matched = this.findAccount(data.items, target.account);
+          if (matched) {
+            if (target.kind === "detail") this.detail = matched;
+            else if (this.edit.open) this.edit.account = matched;
+          } else {
+            missingTargets.push(target);
+          }
+        }
+
+        if (missingTargets.length) {
+          const noFilter = !this.query && !this.type && !this.status;
+          const hasCompletePool = summary.total === 0 || (noFilter && data.items.length >= data.total);
+          if (hasCompletePool) {
+            for (const target of missingTargets) this.closeModalsForAccount(target.account);
+          } else {
+            const verifiedByEmail = new Map();
+            for (const target of missingTargets) {
+              const email = target.account?.email;
+              if (!email) continue;
+              if (!verifiedByEmail.has(email)) {
+                try {
+                  const lookupParams = new URLSearchParams({ page: 1, page_size: 20, query: email, type: "", status: "" });
+                  const lookup = await api(`/api/accounts?${lookupParams}`);
+                  if (gone || seq !== loadSeq) return;
+                  verifiedByEmail.set(email, lookup);
+                } catch {
+                  verifiedByEmail.set(email, null);
+                }
+              }
+              const lookup = verifiedByEmail.get(email);
+              if (!lookup) continue;
+              const matched = this.findAccount(lookup.items, target.account);
+              if (matched) {
+                if (target.kind === "detail" && this.detail && this.sameAccount(this.detail, target.account)) {
+                  this.detail = matched;
+                } else if (target.kind === "edit" && this.edit.open && this.edit.account && this.sameAccount(this.edit.account, target.account)) {
+                  this.edit.account = matched;
+                }
+              } else if (lookup.total <= lookup.items.length) {
+                this.closeModalsForAccount(target.account);
+              }
+            }
+          }
+        }
       } catch (error) {
-        toast(error.message);
+        if (!gone && seq === loadSeq && !silent) toast(error.message);
       } finally {
-        this.loading = false;
+        if (!gone && seq === loadSeq) this.loading = false;
       }
     },
 
     reload() {
+      this.closeActionMenu();
       this.page = 1;
       this.loadAccounts();
     },
 
     get metrics() {
-      const { total, active, limited, abnormal, disabled, quota, inflight } = this.summary;
+      const { total, active, limited, abnormal, disabled, inflight, today_images = 0, daily_limit = 0 } = this.summary;
       return [
         { label: "账号总数", icon: "users-round", value: total, meta: `禁用 ${disabled}` },
-        { label: "正常账号", icon: "circle-check", value: active, meta: `限流 ${limited} · 异常 ${abnormal}` },
-        { label: "剩余额度", icon: "coins", value: quota, meta: "全部账号合计" },
+        { label: "可用账号", icon: "circle-check", value: active, meta: `冷却/受限 ${limited} · 异常 ${abnormal}` },
+        { label: "今日生图", icon: "coins", value: today_images, meta: daily_limit > 0 ? `单号软上限 ${daily_limit} 张/日` : "不限张数 · 动态冷却" },
         { label: "进行中", icon: "activity", value: inflight, meta: "正在生成的图片" },
       ];
     },
@@ -1098,15 +1824,22 @@ Alpine.data("accounts", () => {
     mask: (value) => `${value.slice(0, 28)}…${value.slice(-14)}`,
 
     async remove(tokens, title) {
+      const targetTokens = [...tokens];
+      if (!targetTokens.length) return;
       if (!await confirmDialog({ title, text: "删除后无法恢复。", ok: "删除" })) return;
+      const targetAccounts = targetTokens.map((token) => this.items.find((item) => item.access_token === token) || { access_token: token });
       this.busy = "delete";
       try {
-        await api("/api/accounts", { method: "DELETE", body: { tokens } });
-        await this.loadAccounts();
+        await api("/api/accounts", { method: "DELETE", body: { tokens: targetTokens } });
+        targetAccounts.forEach((account) => this.closeModalsForAccount(account));
       } catch (error) {
         toast(error.message);
       } finally {
-        this.busy = "";
+        try {
+          await this.loadAccounts({ silent: true });
+        } finally {
+          this.busy = "";
+        }
       }
     },
 
@@ -1114,25 +1847,430 @@ Alpine.data("accounts", () => {
       this.busy = "quota";
       try {
         const data = await api("/api/accounts/quota", { method: "POST" });
-        if (data.errors.length) toast(`${data.queried} 个账号已更新，${data.errors.length} 个失败：${data.errors[0].error}`);
-        await this.loadAccounts();
+        if (data.errors?.length) {
+          toast(`${data.queried} 个账号已更新，${data.errors.length} 个失败：${data.errors[0].error}`);
+        } else {
+          toast(data.queried ? `已刷新全部 ${data.queried} 个账号` : "没有可刷新的账号", data.queried ? "success" : "info");
+        }
       } catch (error) {
         toast(error.message);
       } finally {
-        this.busy = "";
+        try {
+          await this.loadAccounts({ silent: true });
+        } finally {
+          this.busy = "";
+        }
+      }
+    },
+
+    hasCooldown(account) {
+      return Boolean(account && (account.image_cooldown_until || account.upload_cooldown_until));
+    },
+
+    dailyText(account) {
+      if (!account) return "—";
+      const used = Math.max(0, account.daily_image_count || 0);
+      return account.daily_image_limit > 0 ? `${used} / ${account.daily_image_limit}` : `${used} 张`;
+    },
+
+    cooldownText(account) {
+      if (!account) return "";
+      const parts = [];
+      if (account.image_cooldown_until) parts.push(`生图 ${this.resetText(account.image_cooldown_until)}`);
+      if (account.upload_cooldown_until) parts.push(`上传 ${this.resetText(account.upload_cooldown_until)}`);
+      return parts.join(" · ");
+    },
+
+    cooldownTip(account) {
+      if (!account) return "";
+      const lines = [];
+      if (account.image_cooldown_until) lines.push(`生图冷却至 ${fmtTime(account.image_cooldown_until)}`);
+      if (account.upload_cooldown_until) lines.push(`上传冷却至 ${fmtTime(account.upload_cooldown_until)}`);
+      if (account.cooldown_reason) lines.push(account.cooldown_reason);
+      return lines.join("；");
+    },
+
+    async clearCooldown(account) {
+      if (!account) return;
+      this.busy = account.access_token;
+      try {
+        const data = await api("/api/accounts/cooldown/clear", { method: "POST", body: { access_token: account.access_token } });
+        this.syncAccountItem(account.access_token, data.item);
+        toast("已解除该账号冷却", "info");
+      } catch (error) {
+        if (isAccountNotFoundError(error)) this.closeModalsForAccount(account);
+        toast(error.message);
+      } finally {
+        try {
+          await this.loadAccounts({ silent: true, keepSelection: true });
+        } finally {
+          this.busy = "";
+        }
       }
     },
 
     async refreshQuota(account) {
+      if (!account) return;
       this.busy = account.access_token;
       try {
-        await api("/api/accounts/quota/refresh", { method: "POST", body: { access_token: account.access_token } });
-        await this.loadAccounts();
+        const data = await api("/api/accounts/quota/refresh", { method: "POST", body: { access_token: account.access_token } });
+        const item = data.item || account;
+        this.syncAccountItem(account.access_token, data.item);
+        const status = item.effective_status || item.status || "";
+        const summary = [status, item.type].filter(Boolean).join(" · ");
+        toast(summary ? `已刷新：${summary}` : "已刷新账号状态与套餐", "success");
       } catch (error) {
+        if (isAccountNotFoundError(error)) this.closeModalsForAccount(account);
         toast(error.message);
       } finally {
-        this.busy = "";
+        try {
+          await this.loadAccounts({ silent: true, keepSelection: true });
+        } finally {
+          this.busy = "";
+        }
       }
+    },
+
+    accountKey(account) {
+      return account?.email || account?.access_token || "";
+    },
+
+    get actionMenuAccount() {
+      if (!this.actionMenuKey) return null;
+      return this.items.find((item) => this.accountKey(item) === this.actionMenuKey) || this.actionMenuFallback;
+    },
+
+    get hasRowActionBusy() {
+      return Object.keys(this.rowActionBusy).length > 0;
+    },
+
+    isActionMenuOpen(account) {
+      const key = this.accountKey(account);
+      return Boolean(key && this.actionMenuKey === key);
+    },
+
+    isRowActionBusy(account) {
+      const key = this.accountKey(account);
+      return Boolean(key && this.rowActionBusy[key]);
+    },
+
+    rowActionBusyText(account) {
+      const action = this.rowActionBusy[this.accountKey(account)];
+      return {
+        "memory-query": "正在查询记忆…",
+        "memory-on": "正在开启记忆…",
+        "memory-off": "正在关闭记忆…",
+        "clear-conversations": "正在清空聊天记录…",
+      }[action] || "正在执行…";
+    },
+
+    setRowActionBusy(key, action) {
+      if (!key) return;
+      this.rowActionBusy = { ...this.rowActionBusy, [key]: action };
+    },
+
+    clearRowActionBusy(key) {
+      if (!key || !this.rowActionBusy[key]) return;
+      const next = { ...this.rowActionBusy };
+      delete next[key];
+      this.rowActionBusy = next;
+    },
+
+    registerActionMenu(el) {
+      if (!el || actionMenuEl === el) return;
+      actionMenuEl = el;
+      bindPopover(el, null, null, 220, { align: "right", minWidth: false });
+      el.addEventListener("toggle", (event) => {
+        if (event.newState === "closed" && !isPopoverOpen(el)) {
+          this.actionMenuKey = "";
+          this.actionMenuFallback = null;
+          actionMenuTrigger = null;
+        }
+      });
+    },
+
+    positionActionMenu() {
+      if (!actionMenuEl || !actionMenuTrigger || !isPopoverOpen(actionMenuEl)) return;
+      anchor(actionMenuTrigger, actionMenuEl, 220, { align: "right", minWidth: false });
+    },
+
+    closeActionMenu() {
+      if (actionMenuEl && isPopoverOpen(actionMenuEl)) {
+        try {
+          actionMenuEl.hidePopover();
+        } catch {}
+      }
+      this.actionMenuKey = "";
+      this.actionMenuFallback = null;
+      actionMenuTrigger = null;
+    },
+
+    prepareActionMenuToggle(account) {
+      const key = this.accountKey(account);
+      if (key && this.isActionMenuOpen(account)) {
+        skipActionMenuToggleKey = key;
+        skipActionMenuToggleAt = Date.now();
+      } else {
+        skipActionMenuToggleKey = "";
+        skipActionMenuToggleAt = 0;
+      }
+    },
+
+    toggleActionMenu(account, trigger) {
+      const key = this.accountKey(account);
+      if (!key || !actionMenuEl || !trigger) return;
+      if (skipActionMenuToggleKey === key && Date.now() - skipActionMenuToggleAt < 500) {
+        skipActionMenuToggleKey = "";
+        skipActionMenuToggleAt = 0;
+        this.closeActionMenu();
+        return;
+      }
+      skipActionMenuToggleKey = "";
+      skipActionMenuToggleAt = 0;
+      if (this.isActionMenuOpen(account) && isPopoverOpen(actionMenuEl)) {
+        this.closeActionMenu();
+        return;
+      }
+      this.actionMenuKey = key;
+      this.actionMenuFallback = account;
+      actionMenuTrigger = trigger;
+      updatePopoverTrigger(actionMenuEl, trigger);
+      if (!isPopoverOpen(actionMenuEl)) {
+        actionMenuEl.showPopover();
+      }
+      this.positionActionMenu();
+      this.$nextTick(() => this.positionActionMenu());
+    },
+
+    async runRowAction(action) {
+      const account = this.actionMenuAccount;
+      this.closeActionMenu();
+      if (!account) return;
+      if (action === "memory-query") return this.queryAccountMemory(account);
+      if (action === "memory-on") return this.toggleAccountMemory(account, true);
+      if (action === "memory-off") return this.toggleAccountMemory(account, false);
+      if (action === "clear-conversations") return this.clearAccountConversations(account);
+    },
+
+    memoryState(account) {
+      return this.memoryStates[this.accountKey(account)] || null;
+    },
+
+    setMemoryState(account, patch) {
+      const key = this.accountKey(account);
+      if (!key) return;
+      const prev = this.memoryStates[key] || { enabled: null, optedOut: null, checkedAt: "", error: "" };
+      this.memoryStates = { ...this.memoryStates, [key]: { ...prev, ...patch } };
+    },
+
+    memoryBadgeText(account) {
+      const state = this.memoryState(account);
+      if (!state || state.enabled == null) return "未查询";
+      return state.enabled ? "已开启" : "已关闭";
+    },
+
+    memoryBadgeClass(account) {
+      const state = this.memoryState(account);
+      if (!state || state.enabled == null) return "badge-neutral";
+      return state.enabled ? "badge-success" : "badge-neutral";
+    },
+
+    syncAccountItem(oldToken, nextItem) {
+      if (!nextItem) return;
+      const idx = this.items.findIndex((item) => item.access_token === oldToken || (nextItem.email && item.email === nextItem.email));
+      if (idx >= 0) this.items.splice(idx, 1, nextItem);
+      if (this.detail && (this.detail.access_token === oldToken || (nextItem.email && this.detail.email === nextItem.email))) this.detail = nextItem;
+      if (this.edit.open && this.edit.account && (this.edit.account.access_token === oldToken || (nextItem.email && this.edit.account.email === nextItem.email))) this.edit.account = nextItem;
+      if (oldToken && nextItem.access_token && oldToken !== nextItem.access_token) {
+        this.selected = this.selected.map((token) => token === oldToken ? nextItem.access_token : token);
+      }
+    },
+
+    async queryAccountMemory(account) {
+      if (!account || this.isRowActionBusy(account)) return;
+      const busyKey = this.accountKey(account);
+      this.setRowActionBusy(busyKey, "memory-query");
+      try {
+        const data = await api("/api/accounts/memory/query", { method: "POST", body: { access_token: account.access_token } });
+        this.syncAccountItem(account.access_token, data.item);
+        this.setMemoryState(data.item || account, {
+          enabled: Boolean(data.memory_enabled),
+          optedOut: typeof data.memory_opted_out === "boolean" ? data.memory_opted_out : null,
+          checkedAt: new Date().toISOString(),
+          error: "",
+        });
+        toast(data.memory_enabled ? "记忆状态：已开启" : "记忆状态：已关闭", "info");
+      } catch (error) {
+        if (isAccountNotFoundError(error)) this.closeModalsForAccount(account);
+        else this.setMemoryState(account, { error: error.message });
+        toast(error.message);
+      } finally {
+        try {
+          await this.loadAccounts({ silent: true, keepSelection: true });
+        } finally {
+          this.clearRowActionBusy(busyKey);
+        }
+      }
+    },
+
+    async toggleAccountMemory(account, enabled) {
+      if (!account || this.isRowActionBusy(account)) return;
+      const busyKey = this.accountKey(account);
+      this.setRowActionBusy(busyKey, enabled ? "memory-on" : "memory-off");
+      try {
+        const data = await api("/api/accounts/memory/update", { method: "POST", body: { access_token: account.access_token, enabled } });
+        this.syncAccountItem(account.access_token, data.item);
+        this.setMemoryState(data.item || account, {
+          enabled: Boolean(data.memory_enabled),
+          optedOut: typeof data.memory_opted_out === "boolean" ? data.memory_opted_out : null,
+          checkedAt: new Date().toISOString(),
+          error: "",
+        });
+        toast(data.memory_enabled ? "已开启该账号的记忆功能" : "已关闭该账号的记忆功能", "success");
+      } catch (error) {
+        if (isAccountNotFoundError(error)) this.closeModalsForAccount(account);
+        else this.setMemoryState(account, { error: error.message });
+        toast(error.message);
+      } finally {
+        try {
+          await this.loadAccounts({ silent: true, keepSelection: true });
+        } finally {
+          this.clearRowActionBusy(busyKey);
+        }
+      }
+    },
+
+    async clearAccountConversations(account) {
+      if (!account || this.isRowActionBusy(account)) return;
+      const name = account.email || "当前账号";
+      if (!await confirmDialog({ title: "清空聊天记录", text: `将清空「${name}」在官网的全部历史聊天记录，清空后无法恢复。`, ok: "确认清空" })) return;
+      const busyKey = this.accountKey(account);
+      this.setRowActionBusy(busyKey, "clear-conversations");
+      try {
+        const data = await api("/api/accounts/conversations/clear", { method: "POST", body: { access_token: account.access_token } });
+        this.syncAccountItem(account.access_token, data.item);
+        toast("已清空该账号的全部聊天记录", "success");
+      } catch (error) {
+        if (isAccountNotFoundError(error)) this.closeModalsForAccount(account);
+        toast(error.message);
+      } finally {
+        try {
+          await this.loadAccounts({ silent: true, keepSelection: true });
+        } finally {
+          this.clearRowActionBusy(busyKey);
+        }
+      }
+    },
+
+    get batchProgress() {
+      return this.batch.total ? Math.round(this.batch.done / this.batch.total * 100) : 0;
+    },
+
+    get batchStatusText() {
+      if (this.batch.running) return "执行中";
+      if (!this.batch.failed) return "已完成";
+      return this.batch.succeeded ? "部分失败" : "全部失败";
+    },
+
+    get batchStatusClass() {
+      if (this.batch.running) return "badge-info";
+      if (!this.batch.failed) return "badge-success";
+      return this.batch.succeeded ? "badge-warning" : "badge-error";
+    },
+
+    get batchProgressClass() {
+      if (!this.batch.failed) return "progress-neutral";
+      return this.batch.succeeded ? "progress-warning" : "progress-error";
+    },
+
+    batchRowStatusText(status) {
+      return { pending: "等待中", running: "处理中", success: "成功", error: "失败" }[status] || "等待中";
+    },
+
+    batchRowBadgeClass(status) {
+      return { pending: "badge-neutral", running: "badge-info", success: "badge-success", error: "badge-error" }[status] || "badge-neutral";
+    },
+
+    selectedAccounts() {
+      const byToken = new Map(this.items.map((item) => [item.access_token, item]));
+      return this.selected.map((token) => byToken.get(token) || { access_token: token, email: "" });
+    },
+
+    async runBatchMemory(enabled) {
+      const accounts = this.selectedAccounts();
+      if (!accounts.length) return;
+      await this.executeBatchRows(enabled ? "memory_on" : "memory_off", enabled ? "批量开启记忆" : "批量关闭记忆", accounts);
+    },
+
+    async runBatchClearConversations() {
+      const accounts = this.selectedAccounts();
+      if (!accounts.length) return;
+      if (!await confirmDialog({ title: "批量清空聊天记录", text: `将清空所选 ${accounts.length} 个账号在官网的全部历史聊天记录，清空后无法恢复。`, ok: "确认清空" })) return;
+      await this.executeBatchRows("clear_conversations", "批量清空聊天记录", accounts);
+    },
+
+    async retryBatchFailed() {
+      if (this.batch.running) return;
+      const failedAccounts = this.batch.rows.filter((row) => row.status === "error").map((row) => row.account);
+      if (!failedAccounts.length) return;
+      await this.executeBatchRows(this.batch.action, this.batch.title, failedAccounts);
+    },
+
+    async executeBatchRows(action, title, accounts) {
+      const rows = accounts.map((account, index) => ({
+        key: `${this.accountKey(account)}-${index}`,
+        account,
+        label: account.email || `账号 ${index + 1}`,
+        status: "pending",
+        message: "",
+      }));
+      this.batch = { open: true, action, title, running: true, total: rows.length, done: 0, succeeded: 0, failed: 0, rows };
+
+      const concurrency = Math.min(3, rows.length);
+      let cursor = 0;
+      const worker = async () => {
+        while (cursor < rows.length) {
+          const idx = cursor++;
+          const row = this.batch.rows[idx];
+          const account = row.account;
+          row.status = "running";
+          row.message = "";
+          try {
+            if (action === "memory_on" || action === "memory_off") {
+              const enabled = action === "memory_on";
+              const data = await api("/api/accounts/memory/update", { method: "POST", body: { access_token: account.access_token, enabled } });
+              const nextAccount = data.item || account;
+              row.account = nextAccount;
+              this.syncAccountItem(account.access_token, data.item);
+              this.setMemoryState(nextAccount, {
+                enabled: Boolean(data.memory_enabled),
+                optedOut: typeof data.memory_opted_out === "boolean" ? data.memory_opted_out : null,
+                checkedAt: new Date().toISOString(),
+                error: "",
+              });
+              row.message = data.memory_enabled ? "记忆已开启" : "记忆已关闭";
+            } else {
+              const data = await api("/api/accounts/conversations/clear", { method: "POST", body: { access_token: account.access_token } });
+              row.account = data.item || account;
+              this.syncAccountItem(account.access_token, data.item);
+              row.message = "聊天记录已清空";
+            }
+            row.status = "success";
+            this.batch.succeeded++;
+          } catch (error) {
+            row.status = "error";
+            row.message = error.message || "执行失败";
+            this.batch.failed++;
+            if (isAccountNotFoundError(error)) this.closeModalsForAccount(account);
+          } finally {
+            this.batch.done++;
+          }
+        }
+      };
+
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+      this.batch.running = false;
+      await this.loadAccounts({ silent: true, keepSelection: true });
     },
 
     async loadModels(refresh) {
@@ -1148,7 +2286,8 @@ Alpine.data("accounts", () => {
     },
 
     openEdit(account) {
-      this.edit = { open: true, account, status: account.status, proxy: account.proxy, saving: false, testing: false };
+      const editableStatus = this.editStatuses.includes(account.status) ? account.status : "正常";
+      this.edit = { open: true, account, status: editableStatus, proxy: account.proxy, saving: false, testing: false };
     },
 
     async testProxy() {
@@ -1164,15 +2303,22 @@ Alpine.data("accounts", () => {
     },
 
     async saveEdit() {
+      const target = this.edit.account;
+      if (!target) return;
       this.edit.saving = true;
       try {
-        await api("/api/accounts/update", { method: "POST", body: { access_token: this.edit.account.access_token, status: this.edit.status, proxy: this.edit.proxy } });
+        const data = await api("/api/accounts/update", { method: "POST", body: { access_token: target.access_token, status: this.edit.status, proxy: this.edit.proxy } });
+        this.syncAccountItem(target.access_token, data.item);
         this.edit.open = false;
-        await this.loadAccounts();
       } catch (error) {
+        if (isAccountNotFoundError(error)) this.closeModalsForAccount(target);
         toast(error.message);
       } finally {
-        this.edit.saving = false;
+        try {
+          await this.loadAccounts({ silent: true, keepSelection: true });
+        } finally {
+          this.edit.saving = false;
+        }
       }
     },
 
@@ -1200,11 +2346,14 @@ Alpine.data("accounts", () => {
         const data = await api(path, { method: "POST", body });
         this.imp.open = false;
         toast(importText(data), data.errors.length ? "error" : "info");
-        await this.loadAccounts();
       } catch (error) {
         toast(error.message);
       } finally {
-        this.imp.submitting = false;
+        try {
+          await this.loadAccounts({ silent: true });
+        } finally {
+          this.imp.submitting = false;
+        }
       }
     },
 
@@ -1264,17 +2413,27 @@ Alpine.data("accounts", () => {
 
     async loadSources(tab) {
       const { key, path } = SOURCES[tab];
+      const hadRunning = Array.isArray(this[key]) && this[key].some((item) => ["pending", "running"].includes(item.import_job?.status));
       try {
-        this[key] = (await api(path))[key];
+        const nextItems = (await api(path))[key];
+        if (gone) return;
+        this[key] = nextItems;
+        const stillRunning = nextItems.some((item) => ["pending", "running"].includes(item.import_job?.status));
         this.watchJobs(tab);
+        if (hadRunning && !stillRunning && this.tab === "accounts") {
+          await this.loadAccounts({ silent: true, keepSelection: true });
+        }
       } catch (error) {
-        toast(error.message);
+        if (!gone && this.tab === tab) toast(error.message);
       }
     },
 
     watchJobs(tab) {
       clearTimeout(timers[tab]);
-      if (this[SOURCES[tab].key].some((item) => ["pending", "running"].includes(item.import_job?.status))) timers[tab] = setTimeout(() => this.loadSources(tab), 1500);
+      if (gone) return;
+      if (Array.isArray(this[SOURCES[tab].key]) && this[SOURCES[tab].key].some((item) => ["pending", "running"].includes(item.import_job?.status))) {
+        timers[tab] = setTimeout(() => this.loadSources(tab), 1500);
+      }
     },
 
     progress: (job) => job.total ? Math.round(job.completed / job.total * 100) : 0,
@@ -1419,26 +2578,90 @@ Alpine.data("accounts", () => {
 });
 
 /* ---------- 页面：keys ---------- */
+const DEFAULT_KEY_PLANS = ["free", "plus", "team", "pro", "self_serve_business_prolite"];
+const PLAN_LABELS = {
+  free: "Free",
+  plus: "Plus",
+  team: "Team",
+  pro: "Pro",
+  go: "Go",
+  edu: "Edu",
+  enterprise: "Enterprise",
+  self_serve_business_prolite: "Business Pro Lite",
+};
+
+function formatPlanLabel(value) {
+  const key = String(value ?? "").trim().toLowerCase();
+  if (!key) return "—";
+  if (PLAN_LABELS[key]) return PLAN_LABELS[key];
+  return key
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function formatPlanMeta(value) {
+  const key = String(value ?? "").trim().toLowerCase();
+  return key.includes("_") || key.includes("-") ? key : "";
+}
+
+function uniquePlans(list) {
+  const result = [];
+  const seen = new Set();
+  for (const raw of list) {
+    const value = String(raw ?? "").trim().toLowerCase();
+    if (!value || seen.has(value)) continue;
+    seen.add(value);
+    result.push(value);
+  }
+  return result;
+}
+
 Alpine.data("keys", () => ({
   items: [],
+  plans: [...DEFAULT_KEY_PLANS],
   loading: true,
   query: "",
   page: 1,
   size: 20,
-  form: { open: false, id: "", name: "", key: "", plan: "free", route: "web", error: "", saving: false },
+  form: { open: false, id: "", name: "", key: "", plan: ["free"], route: ["web"], error: "", saving: false },
 
   async init() {
     await this.load();
   },
 
+  applyResponse(data) {
+    this.items = Array.isArray(data?.items) ? data.items : [];
+    if (Array.isArray(data?.plans) && data.plans.length) {
+      this.plans = uniquePlans([...DEFAULT_KEY_PLANS, ...data.plans]);
+    }
+  },
+
   async load() {
     try {
-      this.items = (await api("/api/auth/users")).items;
+      this.applyResponse(await api("/api/auth/users"));
     } catch (error) {
       toast(error.message);
     } finally {
       this.loading = false;
     }
+  },
+
+  get planOptions() {
+    return uniquePlans([
+      ...DEFAULT_KEY_PLANS,
+      ...(this.plans ?? []),
+      ...(Array.isArray(this.form.plan) ? this.form.plan : []),
+    ]);
+  },
+
+  planLabel(value) {
+    return formatPlanLabel(value);
+  },
+
+  planMeta(value) {
+    return formatPlanMeta(value);
   },
 
   get filtered() {
@@ -1450,14 +2673,16 @@ Alpine.data("keys", () => ({
   },
 
   openForm(item) {
-    this.form = { open: true, id: item?.id ?? "", name: item?.name ?? "", key: item?.key ?? "", plan: item?.plan ?? ["free"], route: item?.route ?? ["web"], error: "", saving: false };
+    const plan = Array.isArray(item?.plan) && item.plan.length ? [...item.plan] : ["free"];
+    const route = Array.isArray(item?.route) && item.route.length ? [...item.route] : ["web"];
+    this.form = { open: true, id: item?.id ?? "", name: item?.name ?? "", key: item?.key ?? "", plan, route, error: "", saving: false };
   },
 
   async save() {
     this.form.saving = true;
     try {
       const body = { name: this.form.name, key: this.form.key, plan: this.form.plan, route: this.form.route };
-      this.items = (await api(this.form.id ? `/api/auth/users/${this.form.id}` : "/api/auth/users", { method: "POST", body })).items;
+      this.applyResponse(await api(this.form.id ? `/api/auth/users/${this.form.id}` : "/api/auth/users", { method: "POST", body }));
       this.form.open = false;
     } catch (error) {
       this.form.error = error.message;
@@ -1468,7 +2693,7 @@ Alpine.data("keys", () => ({
 
   async toggle(item, enabled) {
     try {
-      this.items = (await api(`/api/auth/users/${item.id}`, { method: "POST", body: { enabled } })).items;
+      this.applyResponse(await api(`/api/auth/users/${item.id}`, { method: "POST", body: { enabled } }));
     } catch (error) {
       toast(error.message);
       await this.load();
@@ -1478,7 +2703,7 @@ Alpine.data("keys", () => ({
   async remove(item) {
     if (!await confirmDialog({ title: "删除密钥", text: `删除「${item.name || item.key}」后，使用它的调用会立即失效。`, ok: "删除" })) return;
     try {
-      this.items = (await api(`/api/auth/users/${item.id}`, { method: "DELETE" })).items;
+      this.applyResponse(await api(`/api/auth/users/${item.id}`, { method: "DELETE" }));
     } catch (error) {
       toast(error.message);
     }
@@ -1490,7 +2715,8 @@ Alpine.data("gallery", () => ({
   items: [],
   storage: null,
   loading: true,
-  busy: "",
+  busy: null,
+  query: "",
   range: [],
   view: "card",
   page: 1,
@@ -1505,11 +2731,12 @@ Alpine.data("gallery", () => ({
 
   get filters() {
     const [start_date, end_date] = this.range;
-    return { start_date, end_date };
+    const query = this.query.trim();
+    return { query, start_date, end_date };
   },
 
   get filtered() {
-    return Boolean(this.range.length);
+    return Boolean(this.query.trim() || this.range.length);
   },
 
   get paged() {
@@ -1524,14 +2751,19 @@ Alpine.data("gallery", () => ({
     return this.items.length > 0 && this.items.every((item) => this.selected.includes(item.rel));
   },
 
-  async load() {
+  imageMeta(item) {
+    return [fmtBytes(item.size), item.width && item.height ? `${item.width} × ${item.height}` : ""].filter(Boolean).join(" · ");
+  },
+
+  async load(resetPage = false) {
     this.loading = true;
     try {
       const [list, storage] = await Promise.all([api(`/api/images?${new URLSearchParams(Object.entries(this.filters).filter(([, value]) => value))}`), api("/api/images/storage")]);
       this.items = list.items;
       this.storage = storage;
       this.selected = this.selected.filter((rel) => list.items.some((item) => item.rel === rel));
-      this.page = 1;
+      const maxPage = Math.max(1, Math.ceil(this.items.length / this.size));
+      this.page = resetPage ? 1 : Math.min(this.page, maxPage);
     } catch (error) {
       toast(error.message);
     } finally {
@@ -1546,7 +2778,7 @@ Alpine.data("gallery", () => ({
     } catch (error) {
       toast(error.message);
     } finally {
-      this.busy = "";
+      this.busy = null;
     }
   },
 
@@ -1555,7 +2787,7 @@ Alpine.data("gallery", () => ({
   },
 
   preview(item) {
-    lightbox(this.items.map((row) => ({ src: row.url, meta: `${fmtBytes(row.size)} · ${row.width} × ${row.height}` })), this.items.indexOf(item));
+    lightbox(this.items.map((row) => ({ src: row.url, meta: this.imageMeta(row), prompt: row.prompt || "" })), this.items.indexOf(item));
   },
 
   download(item) {
@@ -1563,13 +2795,16 @@ Alpine.data("gallery", () => ({
   },
 
   downloadSelected() {
-    this.run("download", async () => saveBlob(await api.blob("/api/images/download", { method: "POST", body: { paths: this.selected } }), "images.zip"));
+    const paths = [...this.selected];
+    if (!paths.length) return;
+    this.run("download", async () => saveBlob(await api.blob("/api/images/download", { method: "POST", body: { paths } }), "images.zip"));
   },
 
   async remove(body, title, text) {
     if (!await confirmDialog({ title, text, ok: "删除" })) return;
+    const payload = body.paths ? { ...body, paths: [...body.paths] } : body;
     await this.run("delete", async () => {
-      await api("/api/images/delete", { method: "POST", body });
+      await api("/api/images/delete", { method: "POST", body: payload });
       await this.load();
     });
   },
@@ -1718,7 +2953,7 @@ Alpine.data("logs", () => {
 const SETTING_TABS = [
   { key: "global", label: "全局设置", fields: ["image_model_name", "default_upstream_model_name", "default_thinking_effort", "image_codex_model", "image_codex_image_model", "global_system_prompt"] },
   { key: "account", label: "账号维护", fields: ["refresh_account_interval_minute", "auto_remove_invalid_accounts"] },
-  { key: "image", label: "图片生成", fields: ["base_url", "image_retention_days", "image_poll_timeout_secs", "image_account_concurrency", "image_account_retries", "remove_conversation_after_result"] },
+  { key: "image", label: "图片生成", fields: ["base_url", "image_retention_days", "image_poll_timeout_secs", "image_account_concurrency", "image_account_retries", "image_account_daily_limit", "remove_conversation_after_result"] },
   { key: "storage", label: "图片存储", fields: ["image_storage"] },
   { key: "proxy", label: "网络代理", fields: ["proxy"] },
   { key: "clearance", label: "FlareSolverr", fields: ["proxy_runtime"] },
@@ -1738,10 +2973,11 @@ Alpine.data("settings", () => ({
   egressModes: [["direct", "直连"], ["single_proxy", "单代理 / WARP"]],
   clearanceModes: [["none", "不启用"], ["manual", "手动 Cookie"], ["flaresolverr", "FlareSolverr"]],
   imageNumbers: [
-    { key: "image_retention_days", label: "图片保留时间", desc: "超过该天数的生成图片会被自动清理。", unit: "天" },
+    { key: "image_retention_days", label: "图片保存时长", desc: "超过该天数的本机、WebDAV 及上传参考图会自动清理。", unit: "天" },
     { key: "image_poll_timeout_secs", label: "图片轮询超时", desc: "等待单次图片生成结果的最长时间。", unit: "秒" },
     { key: "image_account_concurrency", label: "单账号图片并发", desc: "同一账号同时进行的图片任务数量上限。", unit: "个" },
     { key: "image_account_retries", label: "失败换号重试", desc: "生图失败（内容违规除外）时更换账号重试的次数，0 为不重试。", unit: "次" },
+    { key: "image_account_daily_limit", label: "单号每日生图软上限", desc: "按北京时间自然日统计的保护上限，0 表示不限制（推荐，由上游真实反馈动态冷却）。", unit: "张" },
   ],
   clearanceNumbers: [
     { key: "timeout_sec", label: "获取超时", desc: "单次获取通行凭证允许等待的最长时间。" },
@@ -2012,6 +3248,36 @@ Alpine.store("app", {
   },
 });
 
+const initialThemeMode = readThemeMode();
+Alpine.store("theme", {
+  mode: initialThemeMode,
+  resolved: applyTheme(initialThemeMode),
+  options: THEME_OPTIONS,
+  set(mode) {
+    if (!THEME_MODES.includes(mode)) return;
+    this.mode = mode;
+    try {
+      localStorage.setItem(THEME_KEY, mode);
+    } catch {}
+    this.resolved = applyTheme(mode);
+  },
+  sync() {
+    this.resolved = applyTheme(this.mode);
+  },
+});
+
+colorSchemeQuery.addEventListener("change", () => {
+  const store = Alpine.store("theme");
+  if (store.mode === "system") store.sync();
+});
+
+addEventListener("storage", (event) => {
+  if (event.key !== THEME_KEY) return;
+  const store = Alpine.store("theme");
+  store.mode = readThemeMode();
+  store.sync();
+});
+
 Alpine.store("toast", { items: [] });
 
 Alpine.store("confirm", {
@@ -2027,7 +3293,43 @@ Alpine.store("confirm", {
   },
 });
 
-Alpine.store("lightbox", { open: false, images: [], index: 0, zoom: false });
+Alpine.store("lightbox", {
+  open: false,
+  images: [],
+  index: 0,
+  zoom: false,
+  copied: false,
+  _copyTimer: 0,
+  get current() {
+    return this.images[this.index] || null;
+  },
+  step(delta) {
+    const next = this.index + delta;
+    if (next < 0 || next >= this.images.length) return;
+    this.index = next;
+    this.zoom = false;
+    this.copied = false;
+    clearTimeout(this._copyTimer);
+  },
+  close() {
+    this.open = false;
+    this.zoom = false;
+    this.copied = false;
+    clearTimeout(this._copyTimer);
+  },
+  async copyPrompt() {
+    const prompt = this.current?.prompt;
+    if (!prompt) return;
+    try {
+      await writeClipboard(prompt);
+      this.copied = true;
+      clearTimeout(this._copyTimer);
+      this._copyTimer = setTimeout(() => { this.copied = false; }, 1500);
+    } catch (error) {
+      toast(error.message);
+    }
+  },
+});
 
 Alpine.magic("time", () => fmtTime);
 Alpine.magic("short", () => fmtShort);

@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +21,12 @@ import (
 )
 
 const chatGPTBaseURL = "https://chatgpt.com"
+const (
+	userSettingsPath         = "/backend-api/settings/user"
+	accountUserSettingPath   = "/backend-api/settings/account_user_setting"
+	conversationsPath        = "/backend-api/conversations"
+	userSettingMemoryFeature = "m3m"
+)
 const upstreamUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
 const defaultDataBuild = "5750d92c02e7d1b6aa2ea1ffdb1c1fb376272952"
 const defaultBuildNumber = ""
@@ -73,6 +81,80 @@ func (u *OpenAIBackendAPI) WithAccountID(accountID string) *OpenAIBackendAPI {
 	return u
 }
 
+// WithBaseURL 允许覆盖上游基础地址（用于单元测试与隔离验证）。
+func (u *OpenAIBackendAPI) WithBaseURL(baseURL string) *OpenAIBackendAPI {
+	if trimmed := strings.TrimRight(strings.TrimSpace(baseURL), "/"); trimmed != "" {
+		u.baseURL = trimmed
+	}
+	return u
+}
+
+// MemorySettings 表示 ChatGPT 官网 /backend-api/settings/user 返回的记忆开关状态。
+// m3m 为记忆总开关；m3m_opted_out 为上游伴随返回的退出标记（按需保留）。
+type MemorySettings struct {
+	MemoryEnabled  bool  `json:"memory_enabled"`
+	MemoryOptedOut *bool `json:"memory_opted_out,omitempty"`
+}
+
+// MemorySettings 查询账号在 ChatGPT 官网的记忆开关状态。
+func (u *OpenAIBackendAPI) MemorySettings(ctx context.Context) (MemorySettings, error) {
+	response, err := u.request(ctx, http.MethodGet, userSettingsPath, nil, nil)
+	if err != nil {
+		return MemorySettings{}, err
+	}
+	defer response.Body.Close()
+	var payload struct {
+		Settings struct {
+			Memory         *bool `json:"m3m"`
+			MemoryOptedOut *bool `json:"m3m_opted_out"`
+		} `json:"settings"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
+		return MemorySettings{}, err
+	}
+	if payload.Settings.Memory == nil {
+		return MemorySettings{}, errors.New("上游 settings/user 响应缺少 settings.m3m 字段")
+	}
+	return MemorySettings{
+		MemoryEnabled:  *payload.Settings.Memory,
+		MemoryOptedOut: payload.Settings.MemoryOptedOut,
+	}, nil
+}
+
+// SetMemoryEnabled 开启或关闭账号在 ChatGPT 官网的记忆功能（feature=m3m，参数在 query 中且不发送请求体）。
+func (u *OpenAIBackendAPI) SetMemoryEnabled(ctx context.Context, enabled bool) error {
+	path := accountUserSettingPath + "?feature=" + url.QueryEscape(userSettingMemoryFeature) + "&value=" + strconv.FormatBool(enabled)
+	response, err := u.request(ctx, http.MethodPatch, path, nil, nil)
+	if err != nil {
+		return err
+	}
+	response.Body.Close()
+	return nil
+}
+
+// ClearConversations 清空账号在 ChatGPT 官网的全部历史聊天记录。
+func (u *OpenAIBackendAPI) ClearConversations(ctx context.Context) error {
+	response, err := u.request(ctx, http.MethodPatch, conversationsPath, map[string]any{"is_visible": false}, nil)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		return err
+	}
+	if len(bytes.TrimSpace(body)) == 0 {
+		return nil
+	}
+	var result struct {
+		Success *bool `json:"success"`
+	}
+	if err := json.Unmarshal(body, &result); err == nil && result.Success != nil && !*result.Success {
+		return errors.New("上游未确认清空全部聊天记录")
+	}
+	return nil
+}
+
 func (u *OpenAIBackendAPI) ListModels(ctx context.Context) ([]map[string]any, error) {
 	if err := u.bootstrap(ctx); err != nil {
 		return nil, err
@@ -104,6 +186,66 @@ func (u *OpenAIBackendAPI) Me(ctx context.Context) (string, error) {
 	return result.Email, err
 }
 
+// AccountPlan 查询 /backend-api/accounts/check/v4-2023-04-27 获取真实订阅类型与 account_id。
+func (u *OpenAIBackendAPI) AccountPlan(ctx context.Context) (string, string, error) {
+	response, err := u.request(ctx, http.MethodGet, "/backend-api/accounts/check/v4-2023-04-27", nil, nil)
+	if err != nil {
+		return "", "", err
+	}
+	defer response.Body.Close()
+	var payload struct {
+		Accounts map[string]struct {
+			Account struct {
+				AccountID string `json:"account_id"`
+				PlanType  string `json:"plan_type"`
+			} `json:"account"`
+			Entitlement struct {
+				HasActiveSubscription bool `json:"has_active_subscription"`
+			} `json:"entitlement"`
+		} `json:"accounts"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
+		return "", "", err
+	}
+	pick := func(key string) (string, string, bool) {
+		entry, ok := payload.Accounts[key]
+		if !ok {
+			return "", "", false
+		}
+		plan := strings.ToLower(strings.TrimSpace(entry.Account.PlanType))
+		if plan == "" {
+			return "", "", false
+		}
+		return plan, strings.TrimSpace(entry.Account.AccountID), true
+	}
+	if u.accountID != "" {
+		if plan, id, ok := pick(u.accountID); ok {
+			return plan, id, nil
+		}
+	}
+	if plan, id, ok := pick("default"); ok {
+		return plan, id, nil
+	}
+	keys := make([]string, 0, len(payload.Accounts))
+	for k := range payload.Accounts {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		entry := payload.Accounts[k]
+		plan := strings.ToLower(strings.TrimSpace(entry.Account.PlanType))
+		if plan != "" && plan != "free" && entry.Entitlement.HasActiveSubscription {
+			return plan, strings.TrimSpace(entry.Account.AccountID), nil
+		}
+	}
+	for _, k := range keys {
+		if plan, id, ok := pick(k); ok {
+			return plan, id, nil
+		}
+	}
+	return "", "", errors.New("上游未返回有效账号套餐信息")
+}
+
 func (u *OpenAIBackendAPI) QuotaInfo(ctx context.Context) (int, string, error) {
 	payload := map[string]any{"gizmo_id": nil, "requested_default_model": nil, "conversation_id": nil, "conversation_origin": nil, "system_hints": nil, "timezone": "Asia/Shanghai", "timezone_offset_min": -480}
 	response, err := u.request(ctx, http.MethodPost, "/backend-api/conversation/init", payload, nil)
@@ -114,7 +256,7 @@ func (u *OpenAIBackendAPI) QuotaInfo(ctx context.Context) (int, string, error) {
 	var result struct {
 		Limits []struct {
 			Feature    string `json:"feature_name"`
-			Remaining  int    `json:"remaining"`
+			Remaining  *int   `json:"remaining"`
 			ResetAfter string `json:"reset_after"`
 		} `json:"limits_progress"`
 	}
@@ -122,11 +264,11 @@ func (u *OpenAIBackendAPI) QuotaInfo(ctx context.Context) (int, string, error) {
 		return 0, "", err
 	}
 	for _, limit := range result.Limits {
-		if limit.Feature == "image_gen" {
-			return limit.Remaining, limit.ResetAfter, nil
+		if limit.Feature == "image_gen" && limit.Remaining != nil && *limit.Remaining >= 0 {
+			return *limit.Remaining, limit.ResetAfter, nil
 		}
 	}
-	return 0, "", nil
+	return 0, "", errors.New("上游未返回有效图片额度")
 }
 
 func (u *OpenAIBackendAPI) StartConversation(ctx context.Context, messages []map[string]any, model string, effort string, hints []string, search bool, delta func(string) error, createdCallbacks ...func(string) error) (string, error) {

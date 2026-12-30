@@ -5,6 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
   <title>ChatGPT2API</title>
+  <script>
+    (() => {
+      try {
+        const stored = localStorage.getItem("chatgpt2api_theme");
+        const mode = stored === "light" || stored === "dark" || stored === "system" ? stored : "system";
+        const dark = mode === "dark" || (mode === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+        const theme = dark ? "dark" : "light";
+        const root = document.documentElement;
+        root.dataset.theme = theme;
+        root.dataset.themeMode = mode;
+        root.style.colorScheme = theme;
+        const meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", dark ? "#161618" : "#ffffff");
+      } catch {}
+    })();
+  </script>
+  <style>html[data-theme="dark"]{background:#161618;color:#ececef}html[data-theme="light"]{background:#ffffff;color:#18181b}</style>
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20fill%3D%22currentColor%22%20fill-rule%3D%22evenodd%22%20height%3D%221em%22%20style%3D%22flex%3Anone%3Bline-height%3A1%22%20viewBox%3D%220%200%2024%2024%22%20width%3D%221em%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Ctitle%3EOpenAI%3C%2Ftitle%3E%3Cpath%20d%3D%22M9.205%208.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357%201.356-.523%202.117-.523%202.854%200%204.662%202.212%204.662%204.566%200%20.167%200%20.357-.024.547l-4.71-2.759a.797.797%200%2000-.856%200l-5.97%203.473zm10.609%208.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473%201.95-1.118a.433.433%200%2001.476%200l4.543%202.617c1.309.76%202.189%202.378%202.189%203.948%200%201.808-1.07%203.473-2.76%204.163zM7.802%2012.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545%201.95-4.472%204.591-4.472%201%200%201.927.333%202.712.928L8.23%205.067c-.285.166-.428.404-.428.737v6.898zM12%2015.128l-2.795-1.57v-3.33L12%208.658l2.795%201.57v3.33L12%2015.128zm1.796%207.23c-1%200-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974%201.142c.167.095.238.238.238.428v5.233c0%202.545-1.974%204.472-4.614%204.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482%204.482%200%20014.21%206.327v5.423c0%20.333.143.571.428.738l5.947%203.449-1.95%201.118a.432.432%200%2001-.476%200zm-.262%203.9c-2.688%200-4.662-2.021-4.662-4.519%200-.19.024-.38.047-.57l4.686%202.71c.286.167.571.167.856%200l5.97-3.448v2.26c0%20.19-.07.333-.237.428l-4.543%202.616c-.619.357-1.356.523-2.117.523zm5.899%202.83a5.947%205.947%200%20005.827-4.756C22.287%2018.339%2024%2015.84%2024%2013.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498%200-3.401-2.759-5.947-5.946-5.947-.642%200-1.26.095-1.88.31A5.962%205.962%200%200010.205%200a5.947%205.947%200%2000-5.827%204.757C1.713%205.447%200%207.945%200%2010.49c0%201.666.713%203.283%201.998%204.448-.119.5-.19%201-.19%201.499%200%203.401%202.759%205.946%205.946%205.946.642%200%201.26-.095%201.88-.309a5.96%205.96%200%20004.162%201.713z%22%3E%3C%2Fpath%3E%3C%2Fsvg%3E">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.8.0/daisyui.css">
   <link rel="stylesheet" href="/index.css">
@@ -23,7 +40,7 @@
   <script type="module" src="/index.js"></script>
 </head>
 <body>
-  <svg xmlns="http://www.w3.org/2000/svg" style="display: none"><symbol id="layout-dashboard" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1" /> <rect width="7" height="5" x="14" y="3" rx="1" /> <rect width="7" height="9" x="14" y="12" rx="1" /> <rect width="7" height="5" x="3" y="16" rx="1" /></symbol><symbol id="message-circle" viewBox="0 0 24 24"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></symbol><symbol id="audio-lines" viewBox="0 0 24 24"><path d="M2 10v3" /> <path d="M6 6v11" /> <path d="M10 3v18" /> <path d="M14 8v7" /> <path d="M18 5v13" /> <path d="M22 10v3" /></symbol><symbol id="users-round" viewBox="0 0 24 24"><path d="M18 21a8 8 0 0 0-16 0" /> <circle cx="10" cy="8" r="5" /> <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" /></symbol><symbol id="key-round" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></symbol><symbol id="images" viewBox="0 0 24 24"><path d="m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16" /> <path d="M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2" /> <circle cx="13" cy="7" r="1" fill="currentColor" /> <rect x="8" y="2" width="14" height="14" rx="2" /></symbol><symbol id="scroll-text" viewBox="0 0 24 24"><path d="M15 12h-5" /> <path d="M15 8h-5" /> <path d="M19 17V5a2 2 0 0 0-2-2H4" /> <path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" /></symbol><symbol id="settings-2" viewBox="0 0 24 24"><path d="M14 17H5" /> <path d="M19 7h-9" /> <circle cx="17" cy="17" r="3" /> <circle cx="7" cy="7" r="3" /></symbol><symbol id="file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /> <path d="M14 2v4a2 2 0 0 0 2 2h4" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></symbol><symbol id="log-out" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5" /> <path d="M21 12H9" /> <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /></symbol><symbol id="menu" viewBox="0 0 24 24"><path d="M4 5h16" /> <path d="M4 12h16" /> <path d="M4 19h16" /></symbol><symbol id="refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></symbol><symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 16v-4" /> <path d="M12 8h.01" /></symbol><symbol id="cpu" viewBox="0 0 24 24"><path d="M12 20v2" /> <path d="M12 2v2" /> <path d="M17 20v2" /> <path d="M17 2v2" /> <path d="M2 12h2" /> <path d="M2 17h2" /> <path d="M2 7h2" /> <path d="M20 12h2" /> <path d="M20 17h2" /> <path d="M20 7h2" /> <path d="M7 20v2" /> <path d="M7 2v2" /> <rect x="4" y="4" width="16" height="16" rx="2" /> <rect x="8" y="8" width="8" height="8" rx="1" /></symbol><symbol id="hard-drive" viewBox="0 0 24 24"><line x1="22" x2="2" y1="12" y2="12" /> <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /> <line x1="6" x2="6.01" y1="16" y2="16" /> <line x1="10" x2="10.01" y1="16" y2="16" /></symbol><symbol id="memory-stick" viewBox="0 0 24 24"><path d="M6 19v-3" /> <path d="M10 19v-3" /> <path d="M14 19v-3" /> <path d="M18 19v-3" /> <path d="M8 11V9" /> <path d="M16 11V9" /> <path d="M12 11V9" /> <path d="M2 15h20" /> <path d="M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.837V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.1a2 2 0 0 0 0-3.837Z" /></symbol><symbol id="eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></symbol><symbol id="eye-off" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" /></symbol><symbol id="pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></symbol><symbol id="trash-2" viewBox="0 0 24 24"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol><symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14" /> <path d="M12 5v14" /></symbol><symbol id="upload" viewBox="0 0 24 24"><path d="M12 3v12" /> <path d="m17 8-5-5-5 5" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /></symbol><symbol id="download" viewBox="0 0 24 24"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></symbol><symbol id="copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></symbol><symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol><symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></symbol><symbol id="chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol><symbol id="chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol><symbol id="chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol><symbol id="arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></symbol><symbol id="arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /> <path d="M19 12H5" /></symbol><symbol id="external-link" viewBox="0 0 24 24"><path d="M15 3h6v6" /> <path d="M10 14 21 3" /> <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></symbol><symbol id="image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></symbol><symbol id="image-plus" viewBox="0 0 24 24"><path d="M16 5h6" /> <path d="M19 2v6" /> <path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /> <circle cx="9" cy="9" r="2" /></symbol><symbol id="loader-circle" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></symbol><symbol id="circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="m9 12 2 2 4-4" /></symbol><symbol id="circle-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="m15 9-6 6" /> <path d="m9 9 6 6" /></symbol><symbol id="triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></symbol><symbol id="clock-3" viewBox="0 0 24 24"><path d="M12 6v6h4" /> <circle cx="12" cy="12" r="10" /></symbol><symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /> <path d="M2 12h20" /></symbol><symbol id="square-pen" viewBox="0 0 24 24"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /> <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" /></symbol><symbol id="sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3" /> <path d="M12 19H3" /> <path d="M14 3v4" /> <path d="M16 17v4" /> <path d="M21 12h-9" /> <path d="M21 19h-5" /> <path d="M21 5h-7" /> <path d="M8 10v4" /> <path d="M8 12H3" /></symbol><symbol id="rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></symbol><symbol id="layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /> <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /> <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /></symbol><symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></symbol><symbol id="circle-stop" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <rect x="9" y="9" width="6" height="6" rx="1" /></symbol><symbol id="play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></symbol><symbol id="search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></symbol><symbol id="plug-zap" viewBox="0 0 24 24"><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z" /> <path d="m2 22 3-3" /> <path d="M7.5 13.5 10 11" /> <path d="M10.5 16.5 13 14" /> <path d="m18 3-4 4h6l-4 4" /></symbol><symbol id="cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" /></symbol><symbol id="server-cog" viewBox="0 0 24 24"><path d="m10.852 14.772-.383.923" /> <path d="M13.148 14.772a3 3 0 1 0-2.296-5.544l-.383-.923" /> <path d="m13.148 9.228.383-.923" /> <path d="m13.53 15.696-.382-.924a3 3 0 1 1-2.296-5.544" /> <path d="m14.772 10.852.923-.383" /> <path d="m14.772 13.148.923.383" /> <path d="M4.5 10H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-.5" /> <path d="M4.5 14H4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2h-.5" /> <path d="M6 18h.01" /> <path d="M6 6h.01" /> <path d="m9.228 10.852-.923-.383" /> <path d="m9.228 13.148-.923.383" /></symbol><symbol id="log-in" viewBox="0 0 24 24"><path d="m10 17 5-5-5-5" /> <path d="M15 12H3" /> <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /></symbol><symbol id="file-json" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /> <path d="M14 2v4a2 2 0 0 0 2 2h4" /> <path d="M10 12a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1 1 1 0 0 1 1 1v1a1 1 0 0 0 1 1" /> <path d="M14 18a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1 1 1 0 0 1-1-1v-1a1 1 0 0 0-1-1" /></symbol><symbol id="files" viewBox="0 0 24 24"><path d="M15 2a2 2 0 0 1 1.414.586l4 4A2 2 0 0 1 21 8v7a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" /> <path d="M15 2v4a2 2 0 0 0 2 2h4" /> <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" /></symbol><symbol id="list-tree" viewBox="0 0 24 24"><path d="M8 5h13" /> <path d="M13 12h8" /> <path d="M13 19h8" /> <path d="M3 10a2 2 0 0 0 2 2h3" /> <path d="M3 5v12a2 2 0 0 0 2 2h3" /></symbol><symbol id="coins" viewBox="0 0 24 24"><circle cx="8" cy="8" r="6" /> <path d="M18.09 10.37A6 6 0 1 1 10.34 18" /> <path d="M7 6h1v4" /> <path d="m16.71 13.88.7.71-2.82 2.82" /></symbol><symbol id="activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" /></symbol><symbol id="maximize-2" viewBox="0 0 24 24"><path d="M15 3h6v6" /> <path d="m21 3-7 7" /> <path d="m3 21 7-7" /> <path d="M9 21H3v-6" /></symbol><symbol id="archive" viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1" /> <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /> <path d="M10 12h4" /></symbol><symbol id="eraser" viewBox="0 0 24 24"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" /> <path d="m5.082 11.09 8.828 8.828" /></symbol><symbol id="calendar-days" viewBox="0 0 24 24"><path d="M8 2v4" /> <path d="M16 2v4" /> <rect width="18" height="18" x="3" y="4" rx="2" /> <path d="M3 10h18" /> <path d="M8 14h.01" /> <path d="M12 14h.01" /> <path d="M16 14h.01" /> <path d="M8 18h.01" /> <path d="M12 18h.01" /> <path d="M16 18h.01" /></symbol><symbol id="sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /> <path d="M20 2v4" /> <path d="M22 4h-4" /> <circle cx="4" cy="20" r="2" /></symbol><symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> <path d="M12 7v5l4 2" /></symbol><symbol id="square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /></symbol><symbol id="rectangle-horizontal" viewBox="0 0 24 24"><rect width="20" height="12" x="2" y="6" rx="2" /></symbol><symbol id="rectangle-vertical" viewBox="0 0 24 24"><rect width="12" height="20" x="6" y="2" rx="2" /></symbol><symbol id="link-2" viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7h2" /> <path d="M15 7h2a5 5 0 1 1 0 10h-2" /> <line x1="8" x2="16" y1="12" y2="12" /></symbol><symbol id="save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /> <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /> <path d="M7 3v4a1 1 0 0 0 1 1h7" /></symbol><symbol id="gauge" viewBox="0 0 24 24"><path d="m12 14 4-4" /> <path d="M3.34 19a10 10 0 1 1 17.32 0" /></symbol><symbol id="book-open" viewBox="0 0 24 24"><path d="M12 7v14" /> <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></symbol><symbol id="panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M9 3v18" /></symbol><symbol id="github" viewBox="0 0 24 24"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" /> <path d="M9 18c-4.51 2-5-2-7-2" /></symbol><symbol id="openai" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z" /></symbol></svg>
+  <svg xmlns="http://www.w3.org/2000/svg" style="display: none"><symbol id="layout-dashboard" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1" /> <rect width="7" height="5" x="14" y="3" rx="1" /> <rect width="7" height="9" x="14" y="12" rx="1" /> <rect width="7" height="5" x="3" y="16" rx="1" /></symbol><symbol id="message-circle" viewBox="0 0 24 24"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></symbol><symbol id="audio-lines" viewBox="0 0 24 24"><path d="M2 10v3" /> <path d="M6 6v11" /> <path d="M10 3v18" /> <path d="M14 8v7" /> <path d="M18 5v13" /> <path d="M22 10v3" /></symbol><symbol id="users-round" viewBox="0 0 24 24"><path d="M18 21a8 8 0 0 0-16 0" /> <circle cx="10" cy="8" r="5" /> <path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3" /></symbol><symbol id="key-round" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></symbol><symbol id="images" viewBox="0 0 24 24"><path d="m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16" /> <path d="M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2" /> <circle cx="13" cy="7" r="1" fill="currentColor" /> <rect x="8" y="2" width="14" height="14" rx="2" /></symbol><symbol id="scroll-text" viewBox="0 0 24 24"><path d="M15 12h-5" /> <path d="M15 8h-5" /> <path d="M19 17V5a2 2 0 0 0-2-2H4" /> <path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" /></symbol><symbol id="settings-2" viewBox="0 0 24 24"><path d="M14 17H5" /> <path d="M19 7h-9" /> <circle cx="17" cy="17" r="3" /> <circle cx="7" cy="7" r="3" /></symbol><symbol id="file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /> <path d="M14 2v4a2 2 0 0 0 2 2h4" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></symbol><symbol id="log-out" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5" /> <path d="M21 12H9" /> <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /></symbol><symbol id="menu" viewBox="0 0 24 24"><path d="M4 5h16" /> <path d="M4 12h16" /> <path d="M4 19h16" /></symbol><symbol id="refresh-cw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" /></symbol><symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 16v-4" /> <path d="M12 8h.01" /></symbol><symbol id="cpu" viewBox="0 0 24 24"><path d="M12 20v2" /> <path d="M12 2v2" /> <path d="M17 20v2" /> <path d="M17 2v2" /> <path d="M2 12h2" /> <path d="M2 17h2" /> <path d="M2 7h2" /> <path d="M20 12h2" /> <path d="M20 17h2" /> <path d="M20 7h2" /> <path d="M7 20v2" /> <path d="M7 2v2" /> <rect x="4" y="4" width="16" height="16" rx="2" /> <rect x="8" y="8" width="8" height="8" rx="1" /></symbol><symbol id="hard-drive" viewBox="0 0 24 24"><line x1="22" x2="2" y1="12" y2="12" /> <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /> <line x1="6" x2="6.01" y1="16" y2="16" /> <line x1="10" x2="10.01" y1="16" y2="16" /></symbol><symbol id="memory-stick" viewBox="0 0 24 24"><path d="M6 19v-3" /> <path d="M10 19v-3" /> <path d="M14 19v-3" /> <path d="M18 19v-3" /> <path d="M8 11V9" /> <path d="M16 11V9" /> <path d="M12 11V9" /> <path d="M2 15h20" /> <path d="M2 7a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1.1a2 2 0 0 0 0 3.837V17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-5.1a2 2 0 0 0 0-3.837Z" /></symbol><symbol id="eye" viewBox="0 0 24 24"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></symbol><symbol id="eye-off" viewBox="0 0 24 24"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" /></symbol><symbol id="pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></symbol><symbol id="trash-2" viewBox="0 0 24 24"><path d="M10 11v6" /> <path d="M14 11v6" /> <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /> <path d="M3 6h18" /> <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol><symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14" /> <path d="M12 5v14" /></symbol><symbol id="upload" viewBox="0 0 24 24"><path d="M12 3v12" /> <path d="m17 8-5-5-5 5" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /></symbol><symbol id="download" viewBox="0 0 24 24"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></symbol><symbol id="copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></symbol><symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol><symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></symbol><symbol id="chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol><symbol id="chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol><symbol id="chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol><symbol id="arrow-up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7" /> <path d="M12 19V5" /></symbol><symbol id="arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /> <path d="M19 12H5" /></symbol><symbol id="external-link" viewBox="0 0 24 24"><path d="M15 3h6v6" /> <path d="M10 14 21 3" /> <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></symbol><symbol id="image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></symbol><symbol id="image-plus" viewBox="0 0 24 24"><path d="M16 5h6" /> <path d="M19 2v6" /> <path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /> <circle cx="9" cy="9" r="2" /></symbol><symbol id="loader-circle" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></symbol><symbol id="circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="m9 12 2 2 4-4" /></symbol><symbol id="circle-x" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="m15 9-6 6" /> <path d="m9 9 6 6" /></symbol><symbol id="triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></symbol><symbol id="clock-3" viewBox="0 0 24 24"><path d="M12 6v6h4" /> <circle cx="12" cy="12" r="10" /></symbol><symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /> <path d="M2 12h20" /></symbol><symbol id="square-pen" viewBox="0 0 24 24"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" /> <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" /></symbol><symbol id="sliders-horizontal" viewBox="0 0 24 24"><path d="M10 5H3" /> <path d="M12 19H3" /> <path d="M14 3v4" /> <path d="M16 17v4" /> <path d="M21 12h-9" /> <path d="M21 19h-5" /> <path d="M21 5h-7" /> <path d="M8 10v4" /> <path d="M8 12H3" /></symbol><symbol id="rotate-ccw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></symbol><symbol id="layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /> <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /> <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" /></symbol><symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <rect x="9" y="2" width="6" height="13" rx="3" /></symbol><symbol id="circle-stop" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /> <rect x="9" y="9" width="6" height="6" rx="1" /></symbol><symbol id="play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></symbol><symbol id="search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></symbol><symbol id="plug-zap" viewBox="0 0 24 24"><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z" /> <path d="m2 22 3-3" /> <path d="M7.5 13.5 10 11" /> <path d="M10.5 16.5 13 14" /> <path d="m18 3-4 4h6l-4 4" /></symbol><symbol id="cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" /></symbol><symbol id="server-cog" viewBox="0 0 24 24"><path d="m10.852 14.772-.383.923" /> <path d="M13.148 14.772a3 3 0 1 0-2.296-5.544l-.383-.923" /> <path d="m13.148 9.228.383-.923" /> <path d="m13.53 15.696-.382-.924a3 3 0 1 1-2.296-5.544" /> <path d="m14.772 10.852.923-.383" /> <path d="m14.772 13.148.923.383" /> <path d="M4.5 10H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-.5" /> <path d="M4.5 14H4a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4a2 2 0 0 0-2-2h-.5" /> <path d="M6 18h.01" /> <path d="M6 6h.01" /> <path d="m9.228 10.852-.923-.383" /> <path d="m9.228 13.148-.923.383" /></symbol><symbol id="log-in" viewBox="0 0 24 24"><path d="m10 17 5-5-5-5" /> <path d="M15 12H3" /> <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /></symbol><symbol id="file-json" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /> <path d="M14 2v4a2 2 0 0 0 2 2h4" /> <path d="M10 12a1 1 0 0 0-1 1v1a1 1 0 0 1-1 1 1 1 0 0 1 1 1v1a1 1 0 0 0 1 1" /> <path d="M14 18a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1 1 1 0 0 1-1-1v-1a1 1 0 0 0-1-1" /></symbol><symbol id="files" viewBox="0 0 24 24"><path d="M15 2a2 2 0 0 1 1.414.586l4 4A2 2 0 0 1 21 8v7a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" /> <path d="M15 2v4a2 2 0 0 0 2 2h4" /> <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" /></symbol><symbol id="list-tree" viewBox="0 0 24 24"><path d="M8 5h13" /> <path d="M13 12h8" /> <path d="M13 19h8" /> <path d="M3 10a2 2 0 0 0 2 2h3" /> <path d="M3 5v12a2 2 0 0 0 2 2h3" /></symbol><symbol id="coins" viewBox="0 0 24 24"><circle cx="8" cy="8" r="6" /> <path d="M18.09 10.37A6 6 0 1 1 10.34 18" /> <path d="M7 6h1v4" /> <path d="m16.71 13.88.7.71-2.82 2.82" /></symbol><symbol id="activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" /></symbol><symbol id="maximize-2" viewBox="0 0 24 24"><path d="M15 3h6v6" /> <path d="m21 3-7 7" /> <path d="m3 21 7-7" /> <path d="M9 21H3v-6" /></symbol><symbol id="archive" viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1" /> <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" /> <path d="M10 12h4" /></symbol><symbol id="eraser" viewBox="0 0 24 24"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" /> <path d="m5.082 11.09 8.828 8.828" /></symbol><symbol id="ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></symbol><symbol id="brain" viewBox="0 0 24 24"><path d="M12 18V5" /> <path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" /> <path d="M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5" /> <path d="M17.997 5.125a4 4 0 0 1 2.526 5.77" /> <path d="M18 18a4 4 0 0 0 2-7.464" /> <path d="M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517" /> <path d="M6 18a4 4 0 0 1-2-7.464" /> <path d="M6.003 5.125a4 4 0 0 0-2.526 5.77" /></symbol><symbol id="calendar-days" viewBox="0 0 24 24"><path d="M8 2v4" /> <path d="M16 2v4" /> <rect width="18" height="18" x="3" y="4" rx="2" /> <path d="M3 10h18" /> <path d="M8 14h.01" /> <path d="M12 14h.01" /> <path d="M16 14h.01" /> <path d="M8 18h.01" /> <path d="M12 18h.01" /> <path d="M16 18h.01" /></symbol><symbol id="sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /> <path d="M20 2v4" /> <path d="M22 4h-4" /> <circle cx="4" cy="20" r="2" /></symbol><symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> <path d="M12 7v5l4 2" /></symbol><symbol id="square" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /></symbol><symbol id="rectangle-horizontal" viewBox="0 0 24 24"><rect width="20" height="12" x="2" y="6" rx="2" /></symbol><symbol id="rectangle-vertical" viewBox="0 0 24 24"><rect width="12" height="20" x="6" y="2" rx="2" /></symbol><symbol id="link-2" viewBox="0 0 24 24"><path d="M9 17H7A5 5 0 0 1 7 7h2" /> <path d="M15 7h2a5 5 0 1 1 0 10h-2" /> <line x1="8" x2="16" y1="12" y2="12" /></symbol><symbol id="save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" /> <path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7" /> <path d="M7 3v4a1 1 0 0 0 1 1h7" /></symbol><symbol id="gauge" viewBox="0 0 24 24"><path d="m12 14 4-4" /> <path d="M3.34 19a10 10 0 1 1 17.32 0" /></symbol><symbol id="book-open" viewBox="0 0 24 24"><path d="M12 7v14" /> <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" /></symbol><symbol id="panel-left" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M9 3v18" /></symbol><symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" /></symbol><symbol id="moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" /></symbol><symbol id="monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" /> <line x1="8" x2="16" y1="21" y2="21" /> <line x1="12" x2="12" y1="17" y2="21" /></symbol><symbol id="github" viewBox="0 0 24 24"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" /> <path d="M9 18c-4.51 2-5-2-7-2" /></symbol><symbol id="openai" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M9.205 8.658v-2.26c0-.19.072-.333.238-.428l4.543-2.616c.619-.357 1.356-.523 2.117-.523 2.854 0 4.662 2.212 4.662 4.566 0 .167 0 .357-.024.547l-4.71-2.759a.797.797 0 00-.856 0l-5.97 3.473zm10.609 8.8V12.06c0-.333-.143-.57-.429-.737l-5.97-3.473 1.95-1.118a.433.433 0 01.476 0l4.543 2.617c1.309.76 2.189 2.378 2.189 3.948 0 1.808-1.07 3.473-2.76 4.163zM7.802 12.703l-1.95-1.142c-.167-.095-.239-.238-.239-.428V5.899c0-2.545 1.95-4.472 4.591-4.472 1 0 1.927.333 2.712.928L8.23 5.067c-.285.166-.428.404-.428.737v6.898zM12 15.128l-2.795-1.57v-3.33L12 8.658l2.795 1.57v3.33L12 15.128zm1.796 7.23c-1 0-1.927-.332-2.712-.927l4.686-2.712c.285-.166.428-.404.428-.737v-6.898l1.974 1.142c.167.095.238.238.238.428v5.233c0 2.545-1.974 4.472-4.614 4.472zm-5.637-5.303l-4.544-2.617c-1.308-.761-2.188-2.378-2.188-3.948A4.482 4.482 0 014.21 6.327v5.423c0 .333.143.571.428.738l5.947 3.449-1.95 1.118a.432.432 0 01-.476 0zm-.262 3.9c-2.688 0-4.662-2.021-4.662-4.519 0-.19.024-.38.047-.57l4.686 2.71c.286.167.571.167.856 0l5.97-3.448v2.26c0 .19-.07.333-.237.428l-4.543 2.616c-.619.357-1.356.523-2.117.523zm5.899 2.83a5.947 5.947 0 005.827-4.756C22.287 18.339 24 15.84 24 13.296c0-1.665-.713-3.282-1.998-4.448.119-.5.19-.999.19-1.498 0-3.401-2.759-5.947-5.946-5.947-.642 0-1.26.095-1.88.31A5.962 5.962 0 0010.205 0a5.947 5.947 0 00-5.827 4.757C1.713 5.447 0 7.945 0 10.49c0 1.666.713 3.283 1.998 4.448-.119.5-.19 1-.19 1.499 0 3.401 2.759 5.946 5.946 5.946.642 0 1.26-.095 1.88-.309a5.96 5.96 0 004.162 1.713z" /></symbol></svg>
 
   <div class="drawer app" x-data :class="{ 'lg:drawer-open': $store.app.nav }">
     <input id="nav-drawer" type="checkbox" class="drawer-toggle" x-model="$store.app.navOpen">
@@ -32,6 +49,12 @@
       <div class="mobile-bar" x-show="$store.app.nav" x-cloak>
         <label for="nav-drawer" class="btn btn-ghost btn-sm btn-square" aria-label="打开导航"><ui-icon name="menu"></ui-icon></label>
         <span class="brand-name">ChatGPT2API</span>
+        <span class="spacer"></span>
+        <div class="theme-switch" role="group" aria-label="外观模式">
+          <template x-for="item in $store.theme.options" :key="item.value">
+            <button type="button" class="theme-option tooltip tooltip-bottom" :class="{ active: $store.theme.mode === item.value }" :data-tip="item.label" :aria-label="item.label" :aria-pressed="$store.theme.mode === item.value" @click="$store.theme.set(item.value)"><ui-icon :name="item.icon" class="icon-sm"></ui-icon></button>
+          </template>
+        </div>
       </div>
       <main class="main" id="view"></main>
     </div>
@@ -62,6 +85,11 @@
 
         <div class="sidebar-foot">
           <span class="grow truncate text-muted" x-text="$store.app.session?.name || ($store.app.session?.role === 'admin' ? '管理员' : '用户')"></span>
+          <div class="theme-switch" role="group" aria-label="外观模式">
+            <template x-for="item in $store.theme.options" :key="item.value">
+              <button type="button" class="theme-option tooltip tooltip-top" :class="{ active: $store.theme.mode === item.value }" :data-tip="item.label" :aria-label="item.label" :aria-pressed="$store.theme.mode === item.value" @click="$store.theme.set(item.value)"><ui-icon :name="item.icon" class="icon-sm"></ui-icon></button>
+            </template>
+          </div>
           <button type="button" class="btn btn-ghost btn-sm btn-square tooltip tooltip-top" data-tip="退出登录" aria-label="退出登录" @click="$store.app.logout()"><ui-icon name="log-out"></ui-icon></button>
         </div>
       </aside>
@@ -126,26 +154,40 @@
 
   <!-- 图片查看器 -->
   <div class="lightbox" x-data x-show="$store.lightbox.open" x-cloak
-       @keydown.escape.window="$store.lightbox.open = false"
-       @keydown.left.window="$store.lightbox.open && $store.lightbox.index > 0 && ($store.lightbox.index--, $store.lightbox.zoom = false)"
-       @keydown.right.window="$store.lightbox.open && $store.lightbox.index < $store.lightbox.images.length - 1 && ($store.lightbox.index++, $store.lightbox.zoom = false)"
-       @click.self="$store.lightbox.open = false">
-    <template x-if="$store.lightbox.open">
-      <img :src="$store.lightbox.images[$store.lightbox.index].src" alt="" :class="{ zoomed: $store.lightbox.zoom }" @click="$store.lightbox.zoom = !$store.lightbox.zoom">
+       @keydown.escape.window="$store.lightbox.open && $store.lightbox.close()"
+       @keydown.left.window="$store.lightbox.open && $store.lightbox.step(-1)"
+       @keydown.right.window="$store.lightbox.open && $store.lightbox.step(1)"
+       @click.self="$store.lightbox.close()">
+    <template x-if="$store.lightbox.open && $store.lightbox.current">
+      <img :src="$store.lightbox.current.src" alt="" :class="{ zoomed: $store.lightbox.zoom }" @click="$store.lightbox.zoom = !$store.lightbox.zoom">
     </template>
     <div class="lightbox-bar row">
-      <span class="chip num" x-show="$store.lightbox.images[$store.lightbox.index]?.meta" x-text="$store.lightbox.images[$store.lightbox.index]?.meta"></span>
+      <span class="chip num" x-show="$store.lightbox.current?.meta" x-text="$store.lightbox.current?.meta"></span>
       <span class="chip num" x-show="$store.lightbox.images.length > 1" x-text="($store.lightbox.index + 1) + ' / ' + $store.lightbox.images.length"></span>
-      <a class="btn btn-sm btn-circle" :href="$store.lightbox.images[$store.lightbox.index]?.src" download aria-label="下载图片"><ui-icon name="download"></ui-icon></a>
-      <button type="button" class="btn btn-sm btn-circle" aria-label="关闭" @click="$store.lightbox.open = false"><ui-icon name="x"></ui-icon></button>
+      <a class="btn btn-sm btn-circle" :href="$store.lightbox.current?.src" download aria-label="下载图片"><ui-icon name="download"></ui-icon></a>
+      <button type="button" class="btn btn-sm btn-circle" aria-label="关闭" @click="$store.lightbox.close()"><ui-icon name="x"></ui-icon></button>
     </div>
-    <button type="button" class="lightbox-nav lightbox-prev btn btn-circle" aria-label="上一张" x-show="$store.lightbox.index > 0" @click="$store.lightbox.index--; $store.lightbox.zoom = false"><ui-icon name="chevron-left"></ui-icon></button>
-    <button type="button" class="lightbox-nav lightbox-next btn btn-circle" aria-label="下一张" x-show="$store.lightbox.index < $store.lightbox.images.length - 1" @click="$store.lightbox.index++; $store.lightbox.zoom = false"><ui-icon name="chevron-right"></ui-icon></button>
+    <div class="lightbox-prompt" x-show="$store.lightbox.current?.prompt && !$store.lightbox.zoom" @click.stop>
+      <div class="lightbox-prompt-text" x-text="$store.lightbox.current?.prompt"></div>
+      <button type="button" class="btn btn-xs lightbox-prompt-copy" @click="$store.lightbox.copyPrompt()">
+        <ui-icon :name="$store.lightbox.copied ? 'check' : 'copy'" class="icon-sm"></ui-icon>
+        <span x-text="$store.lightbox.copied ? '已复制' : '复制提示词'"></span>
+      </button>
+    </div>
+    <button type="button" class="lightbox-nav lightbox-prev btn btn-circle" aria-label="上一张" x-show="$store.lightbox.index > 0" @click="$store.lightbox.step(-1)"><ui-icon name="chevron-left"></ui-icon></button>
+    <button type="button" class="lightbox-nav lightbox-next btn btn-circle" aria-label="下一张" x-show="$store.lightbox.index < $store.lightbox.images.length - 1" @click="$store.lightbox.step(1)"><ui-icon name="chevron-right"></ui-icon></button>
   </div>
 
   <!-- 页面模板：路由按 id 克隆到主内容区 -->
   <template id="page-login">
     <div class="login" x-data="login">
+      <div class="login-theme">
+        <div class="theme-switch" role="group" aria-label="外观模式">
+          <template x-for="item in $store.theme.options" :key="item.value">
+            <button type="button" class="theme-option tooltip tooltip-bottom" :class="{ active: $store.theme.mode === item.value }" :data-tip="item.label" :aria-label="item.label" :aria-pressed="$store.theme.mode === item.value" @click="$store.theme.set(item.value)"><ui-icon :name="item.icon" class="icon-sm"></ui-icon></button>
+          </template>
+        </div>
+      </div>
       <form class="login-card vstack vstack-lg" @submit.prevent="submit">
         <div class="vstack login-hero">
           <ui-icon name="openai" class="login-logo"></ui-icon>
@@ -276,7 +318,7 @@
         <button type="button" class="btn btn-sm chat-new" @click="newRecord()"><ui-icon name="square-pen" class="icon-sm"></ui-icon>新建</button>
         <div class="row row-between chat-side-head">
           <span>记录 <span class="num" x-text="list.length"></span></span>
-          <button type="button" class="btn btn-ghost btn-xs btn-square btn-plain text-danger" aria-label="清空" x-show="list.length" :disabled="loading" @click="clearAll()"><ui-icon name="trash-2" class="icon-sm"></ui-icon></button>
+          <button type="button" class="btn btn-ghost btn-xs btn-square btn-plain text-danger" aria-label="清空" x-show="list.length" :disabled="hasBusy" @click="clearAll()"><ui-icon name="trash-2" class="icon-sm"></ui-icon></button>
         </div>
         <nav class="chat-list" aria-label="创作记录">
           <template x-for="item in list" :key="item.id">
@@ -285,11 +327,19 @@
                 <ui-icon :name="recordIcons[item.type]" class="icon-sm text-subtle"></ui-icon>
                 <span class="truncate" x-text="item.title"></span>
               </button>
-              <button type="button" class="btn btn-ghost btn-xs btn-square chat-item-delete tooltip tooltip-left" data-tip="删除" aria-label="删除" :disabled="loading" @click="remove(item)"><ui-icon name="trash-2" class="icon-sm"></ui-icon></button>
+              <button type="button" class="btn btn-ghost btn-xs btn-square chat-item-delete tooltip tooltip-left" :data-tip="isBusy(item.id) ? '生成中，暂不可删除' : '删除'" aria-label="删除" :disabled="isBusy(item.id)" @click="remove(item)"><ui-icon name="trash-2" class="icon-sm"></ui-icon></button>
             </div>
           </template>
           <div class="empty" x-show="!list.length"><ui-icon name="history"></ui-icon>暂无记录</div>
         </nav>
+        <div class="chat-side-foot" x-show="!$store.app.admin" x-cloak>
+          <span class="grow truncate text-xs text-muted" x-text="$store.app.session?.name || '外观'"></span>
+          <div class="theme-switch" role="group" aria-label="外观模式">
+            <template x-for="item in $store.theme.options" :key="item.value">
+              <button type="button" class="theme-option tooltip tooltip-top" :class="{ active: $store.theme.mode === item.value }" :data-tip="item.label" :aria-label="item.label" :aria-pressed="$store.theme.mode === item.value" @click="$store.theme.set(item.value)"><ui-icon :name="item.icon" class="icon-sm"></ui-icon></button>
+            </template>
+          </div>
+        </div>
       </aside>
 
       <section class="chat-main">
@@ -304,8 +354,10 @@
                     <div class="chat-user-images" x-show="parts(message, 'image_url').length">
                       <template x-for="(part, imageIndex) in parts(message, 'image_url')" :key="imageIndex">
                         <figure class="chat-user-image">
-                          <button type="button" class="chat-zoom" @click="lightbox(parts(message, 'image_url').map((item) => ({ src: item.image_url.url })), imageIndex)"><img :src="part.image_url.url" alt="" loading="lazy"></button>
-                          <button type="button" class="btn btn-ghost btn-xs" @click="addToEdit(part.image_url.url, 'image-' + (imageIndex + 1) + '.png')"><ui-icon name="image-plus" class="icon-sm"></ui-icon>加入编辑</button>
+                          <button type="button" class="chat-zoom" x-show="imageSrc(part.image_url.url) && !imageMissing(part.image_url.url)" @click="openMessageImages(message, imageIndex)"><img :src="imageSrc(part.image_url.url) || undefined" alt="" loading="lazy" @error="markImageMissing(part.image_url.url)"></button>
+                          <div class="chat-image-fallback" x-show="!imageSrc(part.image_url.url) && !imageMissing(part.image_url.url)"><span class="loading loading-spinner loading-xs"></span></div>
+                          <div class="chat-image-fallback" x-show="imageMissing(part.image_url.url)"><ui-icon name="image" class="icon-sm text-subtle"></ui-icon><span>图片已过期</span></div>
+                          <button type="button" class="btn btn-ghost btn-xs" x-show="!imageMissing(part.image_url.url)" @click="addToEdit(part.image_url.url, 'image-' + (imageIndex + 1) + '.png')"><ui-icon name="image-plus" class="icon-sm"></ui-icon>加入编辑</button>
                         </figure>
                       </template>
                     </div>
@@ -337,7 +389,7 @@
                         <div class="chat-task">
                           <div class="chat-task-media" :class="{ 'chat-task-loading': part.status === 'running' || part.status === 'queued' }" :style="{ aspectRatio: part.ratio === 'auto' ? '1' : part.ratio.replace(':', ' / ') }">
                             <template x-if="part.status === 'success'">
-                              <button type="button" class="chat-zoom chat-task-image" x-data="{ dim: '', bytes: 0 }" @click="openImage(message, part)"><img :src="part.url" :alt="'结果 ' + part.index" loading="lazy" @load="dim = $el.naturalWidth + '×' + $el.naturalHeight; fetch(part.url).then((response) => response.blob()).then((blob) => bytes = blob.size)"><span class="chat-task-badge num" x-show="dim" x-text="dim + (bytes ? ' · ' + $bytes(bytes) : '')"></span></button>
+                              <button type="button" class="chat-zoom chat-task-image" x-data="{ dim: '', bytes: 0 }" @click="openImage(message, part)"><img :src="part.url" :alt="'结果 ' + part.index" loading="lazy" @load="dim = $el.naturalWidth + '×' + $el.naturalHeight; fetch(part.url).then((response) => response.blob()).then((blob) => bytes = blob.size).catch(() => {})"><span class="chat-task-badge num" x-show="dim" x-text="dim + (bytes ? ' · ' + $bytes(bytes) : '')"></span></button>
                             </template>
                             <template x-if="part.status !== 'success'">
                               <div class="chat-task-state">
@@ -365,7 +417,7 @@
 
                     <div class="chat-tasks" x-show="parts(message, 'image_url').length">
                       <template x-for="(part, imageIndex) in parts(message, 'image_url')" :key="imageIndex">
-                        <button type="button" class="chat-zoom chat-task" @click="lightbox(parts(message, 'image_url').map((item) => ({ src: item.image_url.url })), imageIndex)"><img class="chat-result-image" :src="part.image_url.url" alt="" loading="lazy"></button>
+                        <button type="button" class="chat-zoom chat-task" x-show="imageSrc(part.image_url.url) && !imageMissing(part.image_url.url)" @click="openMessageImages(message, imageIndex)"><img class="chat-result-image" :src="imageSrc(part.image_url.url) || undefined" alt="" loading="lazy" @error="markImageMissing(part.image_url.url)"></button>
                       </template>
                     </div>
 
@@ -398,12 +450,12 @@
                 </label>
                 <template x-for="image in images" :key="image.id">
                 <div class="composer-chip">
-                  <img :src="image.url" :alt="image.name">
+                  <img :src="imageSrc(image.url) || undefined" :alt="image.name">
                   <button type="button" :aria-label="'移除 ' + image.name" @click="images = images.filter((item) => item.id !== image.id)"><ui-icon name="x" class="icon-sm"></ui-icon></button>
                 </div>
                 </template>
               </div>
-              <span class="text-xs text-muted">参考素材 <span class="num" x-text="images.length"></span> 个</span>
+              <span class="text-xs text-muted">参考素材 <span class="num" x-text="images.length"></span> 个<span x-show="uploading > 0" x-cloak> · 上传中…</span></span>
             </div>
 
             <template x-if="type === 'transcription'">
@@ -476,7 +528,7 @@
                         </div>
                       </div>
                     </div>
-                    <span class="row row-xs text-xs text-muted tooltip" data-tip="可用账号的剩余生图额度" x-show="$store.app.admin"><ui-icon name="coins" class="icon-sm"></ui-icon>剩余 <span class="num" x-text="quota === null ? '—' : $num(quota)"></span></span>
+                    <span class="row row-xs text-xs text-muted tooltip" data-tip="全池今日成功生图数（动态冷却按上游反馈自动管理）" x-show="$store.app.admin"><ui-icon name="coins" class="icon-sm"></ui-icon><span x-text="quotaLabel"></span></span>
                   </div>
                 </template>
 
@@ -559,13 +611,16 @@
                   </ui-select>
                   <ui-select x-model="status">
                     <option value="">全部状态</option>
-                    <template x-for="item in Object.keys(statuses)" :key="item"><option :value="item" x-text="item"></option></template>
+                    <template x-for="item in filterStatuses" :key="item"><option :value="item" x-text="item"></option></template>
                   </ui-select>
                 </div>
-                <div class="row" x-show="selected.length">
+                <div class="row row-wrap" x-show="selected.length">
                   <span class="text-muted num">已选 <span x-text="selected.length"></span> 项</span>
-                  <button type="button" class="btn btn-sm btn-ghost" @click="selected = []">取消选择</button>
-                  <button type="button" class="btn btn-sm btn-error btn-soft" :disabled="busy === 'delete'" @click="remove(selected, `删除所选 ${selected.length} 个账号`)"><ui-icon name="trash-2" class="icon-sm"></ui-icon>删除所选</button>
+                  <button type="button" class="btn btn-sm btn-ghost" :disabled="batch.running" @click="selected = []">取消选择</button>
+                  <button type="button" class="btn btn-sm" :disabled="busy === 'delete' || batch.running" @click="runBatchMemory(true)"><ui-icon name="brain" class="icon-sm"></ui-icon>开启记忆</button>
+                  <button type="button" class="btn btn-sm" :disabled="busy === 'delete' || batch.running" @click="runBatchMemory(false)"><ui-icon name="brain" class="icon-sm"></ui-icon>关闭记忆</button>
+                  <button type="button" class="btn btn-sm btn-warning btn-soft" :disabled="busy === 'delete' || batch.running" @click="runBatchClearConversations()"><ui-icon name="eraser" class="icon-sm"></ui-icon>清空聊天记录</button>
+                  <button type="button" class="btn btn-sm btn-error btn-soft" :disabled="busy === 'delete' || batch.running" @click="remove(selected, `删除所选 ${selected.length} 个账号`)"><ui-icon name="trash-2" class="icon-sm"></ui-icon>删除所选</button>
                 </div>
                 <button type="button" class="btn btn-sm btn-error btn-soft tooltip tooltip-left" data-tip="删除当前页状态为异常的账号" x-show="!selected.length" :disabled="!abnormal.length || busy === 'delete'" @click="remove(abnormal.map((item) => item.access_token), `移除当前页 ${abnormal.length} 个异常账号`)"><ui-icon name="trash-2" class="icon-sm"></ui-icon>移除异常账号</button>
               </div>
@@ -574,7 +629,7 @@
                   <thead>
                     <tr>
                       <th class="col-check"><input type="checkbox" class="checkbox checkbox-sm" aria-label="全选当前页" :checked="allSelected" @change="selected = $event.target.checked ? items.map((item) => item.access_token) : []"></th>
-                      <th>邮箱</th><th class="text-center">类型</th><th class="text-center">线路</th><th class="text-center">状态</th><th class="text-center">额度</th>
+                      <th>邮箱</th><th class="text-center">类型</th><th class="text-center">线路</th><th class="text-center">状态</th><th class="text-center">今日生图 / 冷却</th>
                       <th class="text-center"><span class="row row-xs row-center">调用<span class="tooltip tooltip-bottom field-help" data-tip="进行中 / 成功 / 失败；空闲时进行中持续大于 0 说明有任务未正常结束"><ui-icon name="info" class="icon-sm"></ui-icon></span></span></th>
                       <th class="text-center">创建时间</th>
                       <th class="col-actions">操作</th>
@@ -587,15 +642,17 @@
                         <td class="text-strong" x-text="item.email || '—'"></td>
                         <td class="text-center"><span class="badge badge-sm badge-soft badge-info" x-text="item.type"></span></td>
                         <td class="text-center"><span class="row row-xs row-center"><span class="badge badge-sm badge-soft" x-show="item.is_codex">Codex</span><span class="badge badge-sm badge-soft">Web</span></span></td>
-                        <td class="text-center"><span class="badge badge-sm badge-soft" :class="statuses[item.status]" x-text="item.status"></span></td>
-                        <td class="text-center nowrap"><span class="num" x-text="$num(Math.max(0, item.remaining))"></span> <span class="text-xs text-muted tooltip" :data-tip="$time(item.reset_after)" x-text="resetText(item.reset_after)"></span></td>
+                        <td class="text-center"><span class="badge badge-sm badge-soft" :class="[statuses[item.effective_status || item.status] || 'badge-neutral', item.cooldown_reason ? 'tooltip' : '']" :data-tip="item.cooldown_reason || ''" x-text="item.effective_status || item.status"></span></td>
+                        <td class="text-center nowrap"><span class="num" x-text="dailyText(item)"></span> <span class="text-xs text-muted tooltip" x-show="cooldownText(item)" :data-tip="cooldownTip(item)" x-text="cooldownText(item)"></span></td>
                         <td class="text-center num nowrap"><span :class="item.image_inflight ? 'text-warning text-strong' : 'text-subtle'" x-text="item.image_inflight"></span> / <span x-text="$num(item.success)"></span> / <span x-text="$num(item.fail)"></span></td>
                         <td class="text-center num text-muted nowrap" x-text="$time(item.created_at)"></td>
                         <td class="col-actions">
                           <button type="button" class="btn btn-ghost btn-sm btn-square tooltip" data-tip="详情" aria-label="详情" @click="detail = item; detailTab = 'info'"><ui-icon name="eye" class="icon-sm"></ui-icon></button>
-                          <button type="button" class="btn btn-ghost btn-sm btn-square tooltip" data-tip="刷新额度" aria-label="刷新额度" :disabled="busy === 'quota' || busy === item.access_token" @click="refreshQuota(item)"><ui-icon name="refresh-cw" class="icon-sm" :class="{ spin: busy === item.access_token }"></ui-icon></button>
+                          <button type="button" class="btn btn-ghost btn-sm btn-square tooltip text-warning" data-tip="解除冷却" aria-label="解除冷却" x-show="hasCooldown(item)" :disabled="busy === item.access_token || isRowActionBusy(item)" @click="clearCooldown(item)"><ui-icon name="rotate-ccw" class="icon-sm"></ui-icon></button>
+                          <button type="button" class="btn btn-ghost btn-sm btn-square tooltip" data-tip="刷新状态与套餐" aria-label="刷新状态与套餐" :disabled="busy === 'quota' || busy === item.access_token || isRowActionBusy(item)" @click="refreshQuota(item)"><ui-icon name="refresh-cw" class="icon-sm" :class="{ spin: busy === item.access_token }"></ui-icon></button>
                           <button type="button" class="btn btn-ghost btn-sm btn-square tooltip" data-tip="编辑" aria-label="编辑" @click="openEdit(item)"><ui-icon name="pencil" class="icon-sm"></ui-icon></button>
-                          <button type="button" class="btn btn-ghost btn-sm btn-square tooltip text-danger" data-tip="删除" aria-label="删除" @click="remove([item.access_token], '删除这个账号')"><ui-icon name="trash-2" class="icon-sm"></ui-icon></button>
+                          <button type="button" class="btn btn-ghost btn-sm btn-square tooltip text-danger" data-tip="删除" aria-label="删除" :disabled="busy === 'delete' || isRowActionBusy(item)" @click="remove([item.access_token], '删除这个账号')"><ui-icon name="trash-2" class="icon-sm"></ui-icon></button>
+                          <button type="button" class="btn btn-ghost btn-sm btn-square" :class="{ 'btn-active': isActionMenuOpen(item), tooltip: !isActionMenuOpen(item), 'tooltip-left': !isActionMenuOpen(item) }" :data-tip="isActionMenuOpen(item) ? null : (isRowActionBusy(item) ? rowActionBusyText(item) : '更多操作')" aria-label="更多操作" aria-haspopup="menu" :aria-expanded="String(isActionMenuOpen(item))" :disabled="isRowActionBusy(item) || busy === item.access_token || busy === 'delete' || batch.running" @pointerdown="prepareActionMenuToggle(item)" @click="toggleActionMenu(item, $event.currentTarget)"><span class="loading loading-spinner loading-xs" x-show="isRowActionBusy(item)"></span><ui-icon name="ellipsis" class="icon-sm" x-show="!isRowActionBusy(item)"></ui-icon></button>
                         </td>
                       </tr>
                     </template>
@@ -604,7 +661,7 @@
               </div>
               <div class="center-fill" x-show="loading && !items.length"><span class="loading loading-spinner loading-sm"></span></div>
               <div class="empty" x-show="!loading && !items.length"><ui-icon name="users-round"></ui-icon><span x-text="query || type || status ? '没有匹配的账号' : '号池中还没有账号'"></span></div>
-              <ui-pager x-show="total > 10" :page="page" :size="size" :total="total" @change="page = $event.detail.page; size = $event.detail.size; loadAccounts()"></ui-pager>
+              <ui-pager x-show="total > 10" :page="page" :size="size" :total="total" @change="closeActionMenu(); page = $event.detail.page; size = $event.detail.size; loadAccounts()"></ui-pager>
             </section>
           </div>
         </template>
@@ -662,6 +719,30 @@
         </template>
       </div>
 
+      <!-- 账号行更多操作菜单 -->
+      <template x-teleport="body">
+        <div popover="auto" class="dropdown-popover account-action-menu" role="menu" aria-label="账号更多操作" x-init="registerActionMenu($el)">
+          <button type="button" class="dropdown-option account-action-item" role="menuitem" :disabled="!actionMenuAccount || isRowActionBusy(actionMenuAccount)" @click="runRowAction('memory-query')">
+            <ui-icon name="brain" class="icon-sm text-muted"></ui-icon>
+            <span class="grow">查询记忆</span>
+            <span class="badge badge-sm badge-soft account-action-badge" x-show="memoryState(actionMenuAccount)?.enabled != null" :class="memoryBadgeClass(actionMenuAccount)" x-text="memoryBadgeText(actionMenuAccount)"></span>
+          </button>
+          <button type="button" class="dropdown-option account-action-item" role="menuitem" :disabled="!actionMenuAccount || isRowActionBusy(actionMenuAccount)" @click="runRowAction('memory-on')">
+            <ui-icon name="circle-check" class="icon-sm text-muted"></ui-icon>
+            <span class="grow">开启记忆</span>
+          </button>
+          <button type="button" class="dropdown-option account-action-item" role="menuitem" :disabled="!actionMenuAccount || isRowActionBusy(actionMenuAccount)" @click="runRowAction('memory-off')">
+            <ui-icon name="circle-x" class="icon-sm text-muted"></ui-icon>
+            <span class="grow">关闭记忆</span>
+          </button>
+          <div class="account-action-divider" role="separator"></div>
+          <button type="button" class="dropdown-option account-action-item account-action-danger" role="menuitem" :disabled="!actionMenuAccount || isRowActionBusy(actionMenuAccount)" @click="runRowAction('clear-conversations')">
+            <ui-icon name="eraser" class="icon-sm"></ui-icon>
+            <span class="grow">清空聊天记录</span>
+          </button>
+        </div>
+      </template>
+
       <!-- 可用模型 -->
       <dialog class="modal" x-effect="models.open ? $el.showModal() : $el.close()" @close="models.open = false">
         <div class="modal-box">
@@ -681,7 +762,7 @@
       </dialog>
 
       <!-- 账号详情 -->
-      <dialog class="modal" x-effect="detail ? $el.showModal() : $el.close()" @close="detail = null">
+      <dialog class="modal" x-effect="detail ? (!$el.open && $el.showModal()) : $el.close()" @close="detail = null">
         <div class="modal-box modal-wide">
           <template x-if="detail">
             <div class="vstack">
@@ -698,11 +779,14 @@
                 <dt>账号 ID</dt><dd><span class="mono copyable" x-show="detail.account_id" x-text="detail.account_id" @click="$copy(detail.account_id)"></span><span x-show="!detail.account_id">—</span></dd>
                 <dt>类型</dt><dd><span class="badge badge-sm badge-soft badge-info" x-text="detail.type"></span></dd>
                 <dt>线路</dt><dd class="row row-xs"><span class="badge badge-sm badge-soft" x-show="detail.is_codex">Codex</span><span class="badge badge-sm badge-soft">Web</span></dd>
-                <dt>状态</dt><dd><span class="badge badge-sm badge-soft" :class="statuses[detail.status]" x-text="detail.status"></span></dd>
+                <dt>状态</dt><dd class="row row-xs"><span class="badge badge-sm badge-soft" :class="statuses[detail.effective_status || detail.status] || 'badge-neutral'" x-text="detail.effective_status || detail.status"></span><button type="button" class="btn btn-xs btn-warning btn-soft" x-show="hasCooldown(detail)" :disabled="busy === detail.access_token" @click="clearCooldown(detail)">解除冷却</button></dd>
+                <dt>记忆状态</dt><dd class="row row-xs"><span class="badge badge-sm badge-soft" :class="memoryBadgeClass(detail)" x-text="memoryBadgeText(detail)"></span><span class="text-xs text-muted num" x-show="memoryState(detail)?.checkedAt" x-text="`更新于 ${$time(memoryState(detail)?.checkedAt)}`"></span></dd>
                 <dt>账号代理</dt><dd x-text="detail.proxy || '使用全局代理'"></dd>
-                <dt>额度</dt><dd class="num" x-text="`剩余 ${Math.max(0, detail.remaining)} / 总计 ${Math.max(0, detail.quota)}`"></dd>
+                <dt>今日生图</dt><dd class="num" x-text="dailyText(detail)"></dd>
                 <dt>调用</dt><dd class="num" x-text="`成功 ${detail.success} · 失败 ${detail.fail} · 进行中 ${detail.image_inflight}`"></dd>
-                <dt>恢复时间</dt><dd class="num" x-text="$time(detail.reset_after)"></dd>
+                <dt>生图冷却截止</dt><dd class="num" x-text="detail.image_cooldown_until ? `${$time(detail.image_cooldown_until)} (${resetText(detail.image_cooldown_until)})` : '—'"></dd>
+                <dt>上传冷却截止</dt><dd class="num" x-text="detail.upload_cooldown_until ? `${$time(detail.upload_cooldown_until)} (${resetText(detail.upload_cooldown_until)})` : '—'"></dd>
+                <dt>冷却原因</dt><dd x-text="detail.cooldown_reason || '—'"></dd>
                 <dt>最后使用</dt><dd class="num" x-text="$time(detail.last_used_at)"></dd>
                 <dt>最后刷新</dt><dd class="num" x-text="$time(detail.last_refresh_at)"></dd>
                 <dt>创建时间</dt><dd class="num" x-text="$time(detail.created_at)"></dd>
@@ -719,14 +803,53 @@
         <form method="dialog" class="modal-backdrop"><button>关闭</button></form>
       </dialog>
 
+      <!-- 批量执行进度与结果 -->
+      <dialog class="modal" x-effect="batch.open ? (!$el.open && $el.showModal()) : $el.close()" @cancel="batch.running && $event.preventDefault()" @close="!batch.running && (batch.open = false)">
+        <div class="modal-box modal-md">
+          <div class="vstack">
+            <div class="modal-head">
+              <h3 class="modal-title truncate" x-text="batch.title || '批量操作'"></h3>
+              <span class="badge badge-sm badge-soft" :class="batchStatusClass" x-text="batchStatusText"></span>
+              <button type="button" class="btn btn-ghost btn-sm btn-square" aria-label="关闭" :disabled="batch.running" @click="batch.open = false"><ui-icon name="x" class="icon-sm"></ui-icon></button>
+            </div>
+            <dl class="inline-stats">
+              <div><dt>总计</dt><dd class="num text-strong" x-text="batch.total"></dd></div>
+              <div><dt>已完成</dt><dd class="num text-strong" x-text="batch.done"></dd></div>
+              <div><dt>成功</dt><dd class="num text-strong text-success" x-text="batch.succeeded"></dd></div>
+              <div><dt>失败</dt><dd class="num text-strong text-danger" x-text="batch.failed"></dd></div>
+            </dl>
+            <progress class="progress" :class="batchProgressClass" :value="batchProgress" max="100"></progress>
+            <div class="account-batch-list">
+              <template x-for="row in batch.rows" :key="row.key">
+                <div class="account-batch-item">
+                  <div class="account-batch-main">
+                    <div class="text-strong truncate" x-text="row.label"></div>
+                    <div class="text-xs break-all" :class="row.status === 'error' ? 'text-danger' : 'text-muted'" x-show="row.message" x-text="row.message"></div>
+                  </div>
+                  <span class="badge badge-sm badge-soft nowrap" :class="batchRowBadgeClass(row.status)">
+                    <span class="loading loading-spinner loading-xs" x-show="row.status === 'running'"></span>
+                    <span x-text="batchRowStatusText(row.status)"></span>
+                  </span>
+                </div>
+              </template>
+            </div>
+            <div class="modal-action">
+              <button type="button" class="btn btn-sm" x-show="!batch.running && batch.failed > 0" @click="retryBatchFailed()"><ui-icon name="rotate-ccw" class="icon-sm"></ui-icon>重试失败项</button>
+              <button type="button" class="btn btn-sm btn-primary" :disabled="batch.running" @click="batch.open = false">关闭</button>
+            </div>
+          </div>
+        </div>
+        <form method="dialog" class="modal-backdrop"><button :disabled="batch.running">关闭</button></form>
+      </dialog>
+
       <!-- 编辑账号 -->
-      <dialog class="modal" x-effect="edit.open ? $el.showModal() : $el.close()" @close="edit.open = false">
+      <dialog class="modal" x-effect="edit.open ? (!$el.open && $el.showModal()) : $el.close()" @close="edit.open = false">
         <form class="modal-box vstack" @submit.prevent="saveEdit()">
           <h3 class="modal-title">编辑账号</h3>
           <div class="field">
             <span class="field-label">状态</span>
             <ui-select class="block" x-model="edit.status">
-              <template x-for="item in Object.keys(statuses)" :key="item"><option :value="item" x-text="item"></option></template>
+              <template x-for="item in editStatuses" :key="item"><option :value="item" x-text="item"></option></template>
             </ui-select>
           </div>
           <div class="field">
@@ -1013,7 +1136,13 @@
                 <tr>
                   <td class="text-strong" x-text="item.name || '—'"></td>
                   <td><span class="mono copyable" title="点击复制" x-text="item.key" @click="$copy(item.key)"></span></td>
-                  <td x-text="item.plan.map((value) => ({ free: 'Free', plus: 'Plus', team: 'Team', pro: 'Pro' })[value]).join('、')"></td>
+                  <td>
+                    <div class="plan-badges">
+                      <template x-for="plan in item.plan" :key="plan">
+                        <span class="badge badge-sm badge-soft plan-badge" :title="plan" x-text="planLabel(plan)"></span>
+                      </template>
+                    </div>
+                  </td>
                   <td x-text="item.route.map((value) => ({ web: 'Web', codex: 'Codex' })[value]).join('、')"></td>
                   <td><input type="checkbox" class="toggle toggle-sm" :checked="item.enabled" :aria-label="item.enabled ? '禁用' : '启用'" @change="toggle(item, $event.target.checked)"></td>
                   <td class="num text-muted nowrap" x-text="$time(item.created_at)"></td>
@@ -1046,7 +1175,11 @@
           </div>
           <div class="field">
             <span class="field-label">订阅等级</span>
-            <ui-select class="block" multiple aria-label="订阅等级" x-model="form.plan"><option value="free">Free</option><option value="plus">Plus</option><option value="team">Team</option><option value="pro">Pro</option></ui-select>
+            <ui-select class="block" multiple aria-label="订阅等级" x-model="form.plan">
+              <template x-for="plan in planOptions" :key="plan">
+                <option :value="plan" :data-meta="planMeta(plan)" :title="plan" x-text="planLabel(plan)"></option>
+              </template>
+            </ui-select>
           </div>
           <div class="field">
             <span class="field-label">线路</span>
@@ -1054,7 +1187,7 @@
           </div>
           <div class="modal-action">
             <button type="button" class="btn btn-sm" @click="form.open = false">取消</button>
-            <button type="submit" class="btn btn-sm btn-primary" :disabled="!form.key || form.saving"><span class="loading loading-spinner loading-xs" x-show="form.saving"></span>保存</button>
+            <button type="submit" class="btn btn-sm btn-primary" :disabled="!form.key || !form.plan.length || !form.route.length || form.saving"><span class="loading loading-spinner loading-xs" x-show="form.saving"></span>保存</button>
           </div>
         </form>
         <form method="dialog" class="modal-backdrop"><button>关闭</button></form>
@@ -1067,9 +1200,9 @@
       <div class="page-head">
         <h1 class="title-page">图库</h1>
         <div class="row row-wrap">
-          <button type="button" class="btn btn-sm" :disabled="busy" @click="compress()"><span class="loading loading-spinner loading-xs" x-show="busy === 'compress'"></span><ui-icon name="archive" class="icon-sm" x-show="busy !== 'compress'"></ui-icon>压缩优化</button>
-          <button type="button" class="btn btn-sm" :disabled="busy" @click="cleanup.open = true"><ui-icon name="eraser" class="icon-sm"></ui-icon>清理空间</button>
-          <button type="button" class="btn btn-sm btn-error btn-soft" :disabled="busy" @click="byDate = { open: true, date: '' }"><ui-icon name="calendar-days" class="icon-sm"></ui-icon>按日期删除</button>
+          <button type="button" class="btn btn-sm" :disabled="Boolean(busy)" @click="compress()"><span class="loading loading-spinner loading-xs" x-show="busy === 'compress'"></span><ui-icon name="archive" class="icon-sm" x-show="busy !== 'compress'"></ui-icon>压缩优化</button>
+          <button type="button" class="btn btn-sm" :disabled="Boolean(busy)" @click="cleanup.open = true"><ui-icon name="eraser" class="icon-sm"></ui-icon>清理空间</button>
+          <button type="button" class="btn btn-sm btn-error btn-soft" :disabled="Boolean(busy)" @click="byDate = { open: true, date: '' }"><ui-icon name="calendar-days" class="icon-sm"></ui-icon>按日期删除</button>
           <button type="button" class="btn btn-ghost btn-sm btn-square tooltip tooltip-left" data-tip="刷新" aria-label="刷新" :disabled="loading" @click="load()"><ui-icon name="refresh-cw" class="icon-sm" :class="{ spin: loading }"></ui-icon></button>
         </div>
       </div>
@@ -1101,7 +1234,11 @@
         </template>
 
         <div class="row row-wrap">
-          <ui-date class="gallery-range" mode="range" placeholder="创建日期" x-model="range" @input="load()"></ui-date>
+          <label class="input input-sm search-input">
+            <ui-icon name="search" class="icon-sm text-subtle"></ui-icon>
+            <input type="search" placeholder="搜索文件名或提示词" x-model="query" @input.debounce.300ms="load(true)">
+          </label>
+          <ui-date class="gallery-range" mode="range" placeholder="创建日期" x-model="range" @input="load(true)"></ui-date>
           <span class="spacer"></span>
           <div class="tabs tabs-box tabs-sm" role="tablist">
             <button type="button" role="tab" class="tab" :class="{ 'tab-active': view === 'card' }" @click="view = 'card'">卡片</button>
@@ -1121,11 +1258,11 @@
               <template x-if="selected.length">
                 <div class="row">
                   <button type="button" class="btn btn-ghost btn-sm" @click="selected = []">取消选择</button>
-                  <button type="button" class="btn btn-sm" :disabled="busy" @click="downloadSelected()"><span class="loading loading-spinner loading-xs" x-show="busy === 'download'"></span><ui-icon name="download" class="icon-sm" x-show="busy !== 'download'"></ui-icon>下载所选</button>
-                  <button type="button" class="btn btn-sm btn-error btn-soft" :disabled="busy" @click="remove({ paths: selected }, '删除所选图片', `删除所选的 ${selected.length} 张图片后无法恢复。`)"><ui-icon name="trash-2" class="icon-sm"></ui-icon>删除所选</button>
+                  <button type="button" class="btn btn-sm" :disabled="Boolean(busy)" @click="downloadSelected()"><span class="loading loading-spinner loading-xs" x-show="busy === 'download'"></span><ui-icon name="download" class="icon-sm" x-show="busy !== 'download'"></ui-icon>下载所选</button>
+                  <button type="button" class="btn btn-sm btn-error btn-soft" :disabled="Boolean(busy)" @click="remove({ paths: [...selected] }, '删除所选图片', `删除所选的 ${selected.length} 张图片后无法恢复。`)"><ui-icon name="trash-2" class="icon-sm"></ui-icon>删除所选</button>
                 </div>
               </template>
-              <button type="button" class="btn btn-sm btn-error btn-soft" x-show="filtered && !selected.length" :disabled="busy || !items.length" @click="remove({ ...filters, all_matching: true }, '删除符合条件的图片', `删除当前筛选出的 ${items.length} 张图片后无法恢复。`)"><ui-icon name="trash-2" class="icon-sm"></ui-icon>删除筛选结果</button>
+              <button type="button" class="btn btn-sm btn-error btn-soft" x-show="filtered && !selected.length" :disabled="Boolean(busy) || !items.length" @click="remove({ ...filters, all_matching: true }, '删除符合条件的图片', `删除当前筛选出的 ${items.length} 张图片后无法恢复。`)"><ui-icon name="trash-2" class="icon-sm"></ui-icon>删除筛选结果</button>
             </div>
           </div>
 
@@ -1137,13 +1274,15 @@
                     <img :src="item.thumbnail_url" alt="" loading="lazy" @error="$el.src !== item.url && ($el.src = item.url)">
                   </button>
                   <input type="checkbox" class="checkbox checkbox-sm gallery-check" :checked="selected.includes(item.rel)" aria-label="选择" @change="toggle([item.rel], $event.target.checked)">
-                  <span class="gallery-meta num" x-text="$bytes(item.size) + ' · ' + item.width + ' × ' + item.height"></span>
+                  <span class="gallery-meta num" x-text="imageMeta(item)"></span>
                 </div>
-                <div class="row">
+                <p class="gallery-prompt copyable" x-show="item.prompt" :title="item.prompt" x-text="item.prompt" @click="$copy(item.prompt)"></p>
+                <div class="row gallery-card-foot">
                   <span class="grow truncate text-xs text-muted num" x-text="item.created_at"></span>
-                  <button type="button" class="btn btn-ghost btn-xs btn-square tooltip" data-tip="下载" aria-label="下载" @click="download(item)"><ui-icon name="download" class="icon-sm"></ui-icon></button>
+                  <button type="button" class="btn btn-ghost btn-xs btn-square tooltip" x-show="item.prompt" data-tip="复制提示词" aria-label="复制提示词" @click="$copy(item.prompt)"><ui-icon name="copy" class="icon-sm"></ui-icon></button>
+                  <button type="button" class="btn btn-ghost btn-xs btn-square tooltip" data-tip="下载" aria-label="下载" :disabled="Boolean(busy)" @click="download(item)"><ui-icon name="download" class="icon-sm"></ui-icon></button>
                   <button type="button" class="btn btn-ghost btn-xs btn-square tooltip" data-tip="复制地址" aria-label="复制地址" @click="$copy(item.url)"><ui-icon name="link-2" class="icon-sm"></ui-icon></button>
-                  <button type="button" class="btn btn-ghost btn-xs btn-square tooltip text-danger" data-tip="删除" aria-label="删除" @click="remove({ paths: [item.rel] }, '删除图片', '删除后无法恢复。')"><ui-icon name="trash-2" class="icon-sm"></ui-icon></button>
+                  <button type="button" class="btn btn-ghost btn-xs btn-square tooltip text-danger" data-tip="删除" aria-label="删除" :disabled="Boolean(busy)" @click="remove({ paths: [item.rel] }, '删除图片', '删除后无法恢复。')"><ui-icon name="trash-2" class="icon-sm"></ui-icon></button>
                 </div>
               </div>
             </template>
@@ -1154,7 +1293,7 @@
               <thead>
                 <tr>
                   <th class="col-check"><input type="checkbox" class="checkbox checkbox-sm" aria-label="本页全选" :checked="pageSelected" @change="toggle(paged.map((item) => item.rel), $event.target.checked)"></th>
-                  <th>图片</th><th>名称</th><th>创建时间</th><th>尺寸</th><th>大小</th><th class="col-actions">操作</th>
+                  <th>图片</th><th>名称</th><th>提示词</th><th>创建时间</th><th>尺寸</th><th>大小</th><th class="col-actions">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -1167,13 +1306,20 @@
                       </button>
                     </td>
                     <td class="gallery-name"><span class="mono copyable truncate" title="点击复制地址" x-text="item.name" @click="$copy(item.url)"></span></td>
+                    <td class="gallery-prompt-cell">
+                      <div class="row row-xs" x-show="item.prompt">
+                        <span class="copyable truncate" :title="item.prompt" x-text="item.prompt" @click="$copy(item.prompt)"></span>
+                        <button type="button" class="btn btn-ghost btn-xs btn-square tooltip shrink-0" data-tip="复制提示词" aria-label="复制提示词" @click="$copy(item.prompt)"><ui-icon name="copy" class="icon-sm"></ui-icon></button>
+                      </div>
+                      <span class="text-subtle" x-show="!item.prompt">—</span>
+                    </td>
                     <td class="num text-muted nowrap" x-text="item.created_at"></td>
-                    <td class="num nowrap" x-text="item.width + ' × ' + item.height"></td>
+                    <td class="num nowrap" x-text="item.width && item.height ? item.width + ' × ' + item.height : '—'"></td>
                     <td class="num nowrap" x-text="$bytes(item.size)"></td>
                     <td class="col-actions">
                       <button type="button" class="btn btn-ghost btn-sm btn-square tooltip" data-tip="预览" aria-label="预览" @click="preview(item)"><ui-icon name="maximize-2" class="icon-sm"></ui-icon></button>
-                      <button type="button" class="btn btn-ghost btn-sm btn-square tooltip" data-tip="下载" aria-label="下载" :disabled="busy" @click="download(item)"><ui-icon name="download" class="icon-sm"></ui-icon></button>
-                      <button type="button" class="btn btn-ghost btn-sm btn-square tooltip text-danger" data-tip="删除" aria-label="删除" :disabled="busy" @click="remove({ paths: [item.rel] }, '删除图片', `删除「${item.name}」后无法恢复。`)"><ui-icon name="trash-2" class="icon-sm"></ui-icon></button>
+                      <button type="button" class="btn btn-ghost btn-sm btn-square tooltip" data-tip="下载" aria-label="下载" :disabled="Boolean(busy)" @click="download(item)"><ui-icon name="download" class="icon-sm"></ui-icon></button>
+                      <button type="button" class="btn btn-ghost btn-sm btn-square tooltip text-danger" data-tip="删除" aria-label="删除" :disabled="Boolean(busy)" @click="remove({ paths: [item.rel] }, '删除图片', `删除「${item.name}」后无法恢复。`)"><ui-icon name="trash-2" class="icon-sm"></ui-icon></button>
                     </td>
                   </tr>
                 </template>
@@ -1197,7 +1343,7 @@
           <div role="alert" class="alert alert-soft alert-warning"><ui-icon name="triangle-alert"></ui-icon><span>图片及缩略图会被永久删除，无法恢复。</span></div>
           <div class="modal-action">
             <button type="button" class="btn btn-sm" @click="byDate.open = false">取消</button>
-            <button type="submit" class="btn btn-sm btn-error" :disabled="!byDate.date || busy"><span class="loading loading-spinner loading-xs" x-show="busy === 'delete'"></span>删除</button>
+            <button type="submit" class="btn btn-sm btn-error" :disabled="!byDate.date || Boolean(busy)"><span class="loading loading-spinner loading-xs" x-show="busy === 'delete'"></span>删除</button>
           </div>
         </form>
         <form method="dialog" class="modal-backdrop"><button>关闭</button></form>
@@ -1212,7 +1358,7 @@
           </label>
           <div class="modal-action">
             <button type="button" class="btn btn-sm" @click="cleanup.open = false">取消</button>
-            <button type="submit" class="btn btn-sm btn-error" :disabled="!cleanup.target || busy"><span class="loading loading-spinner loading-xs" x-show="busy === 'cleanup'"></span>开始清理</button>
+            <button type="submit" class="btn btn-sm btn-error" :disabled="!cleanup.target || Boolean(busy)"><span class="loading loading-spinner loading-xs" x-show="busy === 'cleanup'"></span>开始清理</button>
           </div>
         </form>
         <form method="dialog" class="modal-backdrop"><button>关闭</button></form>
